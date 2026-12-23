@@ -594,7 +594,15 @@
             const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
             const COOLDOWN_MS = 12000;
             const MIN_CONFIDENCE_PERCENT = 85;
-            const MAX_FACE_DISTANCE = 1 - (MIN_CONFIDENCE_PERCENT / 100);
+            // face-api: distancia euclidiana, MENOR = mais parecido.
+            // Mesma pessoa normalmente: 0,30 a 0,45 | pessoa diferente: > 0,50
+            // NAO usar 1 - 0,85 = 0,15 (ninguem atinge, por isso parou de ler).
+            // Calibracao: 0,42 = 85% (limite) | 0,35 ~= 90% | 0,30 ~= 94%
+            const MAX_FACE_DISTANCE = 0.42;
+            const MIN_MARGIN_SECOND = 0.05; // diferenca minima p/ 2a pessoa mais parecida
+            const CONFIRM_FRAMES = 3;       // leituras seguidas da mesma pessoa p/ registrar
+            const confirmMap = new Map();
+            function distanceToConfidence(d){ return Math.max(0, Math.min(99, Math.round(115 - d * 71.4))); }
             const DEFAULT_ADMIN_LOGIN = "kenedy.santos@elgin.com.br";
             const DEFAULT_ADMIN_PASS = "22102009";
             const DEFAULT_ADMIN_ID = "default_kenedy";
@@ -922,7 +930,7 @@
                         }
                     }
                 }
-                faceMatcher = labeled.length > 0 ? new faceapi.FaceMatcher(labeled, MAX_FACE_DISTANCE) : null;
+                faceMatcher = labeled.length > 0 ? new faceapi.FaceMatcher(labeled, 0.60) : null;
             }
 
             // ============================================================
@@ -977,7 +985,7 @@
 
                         faceapi.matchDimensions(canvas, displaySize);
                         const detections = await faceapi
-                            .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+                            .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 }))
                             .withFaceLandmarks()
                             .withFaceDescriptors();
 
@@ -991,19 +999,32 @@
                             let color = "#f59e0b";
 
                             if (faceMatcher) {
-                                const match = faceMatcher.findBestMatch(det.descriptor);
-                                if (match.label !== "unknown") {
-                                    const person = peopleList.find(p => p.id === match.label);
-                                    if (person) {
-                                        const confidence = Math.max(0, Math.min(99, Math.round((1 - match.distance) * 100)));
-                                        if (confidence >= MIN_CONFIDENCE_PERCENT && match.distance <= MAX_FACE_DISTANCE) {
-                                            label = `${person.name} (${confidence}%)`;
+                                // Distancia media p/ cada pessoa (usa todas as fotos do cadastro)
+                                const ranking = peopleList.map(person => {
+                                    const ds = (person.descriptors || []).filter(a => Array.isArray(a) && a.length === 128)
+                                        .map(a => faceapi.euclideanDistance(det.descriptor, new Float32Array(a)));
+                                    return ds.length ? { person, distance: ds.reduce((s,v)=>s+v,0)/ds.length } : null;
+                                }).filter(Boolean).sort((a,b)=>a.distance-b.distance);
+                                const best = ranking[0], second = ranking[1];
+                                if (best) {
+                                    const confidence = distanceToConfidence(best.distance);
+                                    const marginOk = !second || (second.distance - best.distance) >= MIN_MARGIN_SECOND;
+                                    if (best.distance <= MAX_FACE_DISTANCE && confidence >= MIN_CONFIDENCE_PERCENT && marginOk) {
+                                        const c = (confirmMap.get(best.person.id) || 0) + 1;
+                                        confirmMap.clear(); confirmMap.set(best.person.id, c);
+                                        if (c >= CONFIRM_FRAMES) {
+                                            label = `${best.person.name} (${confidence}%)`;
                                             color = "#10b981";
-                                            handlePersonRecognized(person, confidence);
+                                            handlePersonRecognized(best.person, confidence);
                                         } else {
-                                            label = `${person.name} (${confidence}% < ${MIN_CONFIDENCE_PERCENT}%)`;
-                                            color = "#f59e0b";
+                                            label = `${best.person.name} (${confidence}%) validando ${c}/${CONFIRM_FRAMES}`;
+                                            color = "#38bdf8";
                                         }
+                                    } else {
+                                        confirmMap.clear();
+                                        label = !marginOk ? `Incerto - aproxime-se (${confidence}%)`
+                                              : `${best.person.name} (${confidence}% < ${MIN_CONFIDENCE_PERCENT}%)`;
+                                        color = "#f59e0b";
                                     }
                                 }
                             }
