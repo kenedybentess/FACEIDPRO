@@ -1,0 +1,1766 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FaceID Pro — Reconhecimento Facial &amp; Registro de Pessoas</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Firebase Compat SDK v10.12.2 -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <!-- @vladmandic/face-api (IA de Reconhecimento Facial) -->
+    <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+    <!-- SheetJS (Exportação Excel .xlsx) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1120;
+            color: #f1f5f9;
+            overflow-x: hidden;
+        }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        @keyframes scanLine {
+            0% { top: 0%; opacity: 0.7; }
+            50% { top: 96%; opacity: 1; }
+            100% { top: 0%; opacity: 0.7; }
+        }
+        .scan-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #38bdf8, #0ea5e9, transparent);
+            box-shadow: 0 0 15px rgba(14, 165, 233, 0.9);
+            animation: scanLine 3s ease-in-out infinite;
+            pointer-events: none;
+        }
+        .video-wrapper video,
+        .video-wrapper canvas {
+            transform: scaleX(-1);
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(51, 65, 85, 0.65);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0.94); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ==================== BANNER GLOBAL DE ERROS ==================== -->
+    <div id="globalErrorBanner" class="hidden fixed top-0 left-0 right-0 z-50 bg-rose-950/95 border-b border-rose-500/60 px-4 py-2.5 text-xs text-rose-100 shadow-xl">
+        <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2 min-w-0">
+                <i class="fa-solid fa-circle-exclamation text-rose-400 text-sm flex-shrink-0"></i>
+                <span id="globalErrorText" class="truncate font-medium">Erro inesperado.</span>
+            </div>
+            <button id="btnDismissGlobalError" type="button" class="px-2 py-1 rounded bg-rose-800/70 hover:bg-rose-700 text-white text-[11px] font-semibold flex-shrink-0">
+                Fechar
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== BARRA SUPERIOR (HEADER) ==================== -->
+    <header class="glass-panel sticky top-0 z-30 border-b border-slate-800 px-4 py-3 sm:px-6">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <!-- Logo & Título -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <i class="fa-solid fa-face-viewfinder text-white text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-white leading-tight tracking-tight">FaceID <span class="text-sky-400">Pro</span></h1>
+                    <p class="text-[11px] text-slate-400 uppercase tracking-wider font-medium">Registro &amp; Reconhecimento Facial</p>
+                </div>
+            </div>
+
+            <!-- Relógio + Ações -->
+            <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs font-mono text-sky-300">
+                    <i class="fa-regular fa-clock"></i>
+                    <span id="liveClock">--:--:--</span>
+                </div>
+
+                <button id="btnFullscreen" type="button" title="Alternar Tela Cheia (Monitor 15&quot;)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-expand"></i>
+                    <span class="hidden sm:inline">Tela Cheia</span>
+                </button>
+
+                <button id="btnToggleAdmin" type="button" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-lg shadow-sky-600/25 transition flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <span id="btnToggleAdminText">Painel Admin</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Barra Compacta Não-Bloqueante de Status (IA, Firebase RTDB, Webcam) -->
+        <div class="max-w-7xl mx-auto mt-2.5 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Status Modelos de IA -->
+                <div id="aiStatusBadge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-300">
+                    <span id="aiDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="aiStatusText">IA: Carregando modelos...</span>
+                    <button id="btnRetryAI" type="button" class="hidden ml-1 px-1.5 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-semibold">
+                        Recarregar IA
+                    </button>
+                </div>
+
+                <!-- Status Firebase RTDB -->
+                <div id="firebaseBadge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-300">
+                    <span id="firebaseDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="firebaseStatusText">RTDB: Conectando...</span>
+                </div>
+
+                <!-- Status Webcam -->
+                <div id="camStatusBadge" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-300">
+                    <span id="camDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                    <span id="camStatusText">Webcam: Iniciando...</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 text-slate-400">
+                <span id="registeredCountBadge" class="px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300 font-medium">
+                    0 cadastrados
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== CONTEÚDO PRINCIPAL ==================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+
+        <!-- ========== MODO 1: KIOSK (RECONHECIMENTO EM TEMPO REAL) ========== -->
+        <section id="viewKiosk" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Coluna Principal: Câmera ao Vivo -->
+            <div class="lg:col-span-8 flex flex-col gap-4">
+                <div class="glass-panel rounded-2xl p-3 sm:p-4 shadow-2xl">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+                        <div class="flex items-center gap-2">
+                            <span id="camLiveDot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                            <span class="text-sm font-semibold text-slate-200">Câmera de Reconhecimento em Tempo Real</span>
+                        </div>
+                        <button id="btnToggleCam" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">
+                            <i class="fa-solid fa-video-slash mr-1"></i> Pausar
+                        </button>
+                    </div>
+
+                    <!-- Área do Vídeo + Canvas Overlay -->
+                    <div class="video-wrapper relative w-full aspect-[4/3] bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center">
+                        <video id="kioskVideo" autoplay muted playsinline class="w-full h-full object-cover"></video>
+                        <canvas id="kioskCanvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+                        <div id="kioskScanLine" class="scan-line hidden"></div>
+
+                        <!-- Placeholder caso câmera esteja indisponível -->
+                        <div id="kioskCamPlaceholder" class="hidden absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center text-slate-400 p-6 text-center">
+                            <i class="fa-solid fa-camera-slash text-4xl mb-3 text-slate-600"></i>
+                            <p id="kioskCamPlaceholderMsg" class="font-semibold text-slate-300 text-sm">Câmera desativada ou sem permissão</p>
+                            <button id="btnRetryCam" type="button" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+                                Ativar Câmera
+                            </button>
+                        </div>
+
+                        <!-- Banner Flutuante de Boas-Vindas (Auto-Reset) -->
+                        <div id="welcomeBanner" class="hidden absolute bottom-4 left-4 right-4 sm:left-6 sm:right-6 glass-panel border-emerald-500/60 bg-slate-900/95 rounded-2xl p-4 shadow-2xl animate-pop flex items-center gap-4">
+                            <img id="wbAvatar" src="https://placehold.co/96x96/0f172a/38bdf8?text=OK" alt="Avatar" class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover border-2 border-emerald-400 shadow-lg flex-shrink-0">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 text-[11px] font-bold uppercase tracking-wider">
+                                        <i class="fa-solid fa-circle-check mr-1"></i> Acesso Registrado
+                                    </span>
+                                    <span id="wbConfidence" class="text-xs font-mono text-emerald-300">98%</span>
+                                </div>
+                                <h3 id="wbName" class="text-xl sm:text-2xl font-bold text-white truncate">Nome da Pessoa</h3>
+                                <p id="wbMeta" class="text-xs sm:text-sm text-slate-300 truncate">Matrícula • Setor</p>
+                            </div>
+                            <div class="text-right hidden sm:block">
+                                <p id="wbTime" class="text-lg font-mono font-bold text-sky-300">00:00:00</p>
+                                <p class="text-[11px] text-slate-400">Registrado agora</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Coluna Lateral: Instruções & Últimos Registros -->
+            <div class="lg:col-span-4 flex flex-col gap-4">
+                <div class="glass-panel rounded-2xl p-4">
+                    <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-info text-sky-400"></i> Como funciona
+                    </h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        A interface abre instantaneamente enquanto os modelos de IA carregam em segundo plano. Posicione o rosto em frente à câmera em um local iluminado para registrar presença automaticamente (cooldown de 12s por pessoa).
+                    </p>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-4 flex-1 flex flex-col max-h-[480px]">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-clock-rotate-left text-emerald-400"></i> Últimos Registros
+                        </h3>
+                        <span class="text-[11px] text-slate-400 font-medium">Tempo Real</span>
+                    </div>
+                    <div id="kioskRecentLogs" class="space-y-2.5 overflow-y-auto pr-1 flex-1">
+                        <div class="text-center py-8 text-slate-500 text-xs">
+                            <i class="fa-regular fa-clipboard text-2xl mb-2 block opacity-50"></i>
+                            Aguardando registros...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========== MODO 2: PAINEL ADMINISTRATIVO ========== -->
+        <section id="viewAdmin" class="hidden space-y-6">
+            <!-- Barra de Abas do Admin -->
+            <div class="glass-panel rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button data-tab="tabRegister" type="button" class="admin-tab px-4 py-2 rounded-xl text-xs font-semibold transition bg-sky-600 text-white">
+                        <i class="fa-solid fa-user-plus mr-1.5"></i> Cadastrar Pessoa
+                    </button>
+                    <button data-tab="tabPeople" type="button" class="admin-tab px-4 py-2 rounded-xl text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        <i class="fa-solid fa-users mr-1.5"></i> Pessoas Cadastradas (<span id="adminPeopleCount">0</span>)
+                    </button>
+                    <button data-tab="tabAttendance" type="button" class="admin-tab px-4 py-2 rounded-xl text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        <i class="fa-solid fa-clipboard-user mr-1.5"></i> Chamada Diária
+                    </button>
+                    <button data-tab="tabLogs" type="button" class="admin-tab px-4 py-2 rounded-xl text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        <i class="fa-solid fa-list-check mr-1.5"></i> Histórico de Acessos (<span id="adminLogsCount">0</span>)
+                    </button>
+                </div>
+                <button id="btnAdminLogout" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
+                    <i class="fa-solid fa-right-from-bracket mr-1"></i> Sair do Admin
+                </button>
+            </div>
+
+            <!-- ABA 1: CADASTRAR PESSOA -->
+            <div id="tabRegister" class="admin-tab-content grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Câmera de Captura -->
+                <div class="lg:col-span-6 glass-panel rounded-2xl p-4">
+                    <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-camera text-sky-400"></i> Captura Facial (1 a 3 fotos)
+                    </h3>
+                    <div class="video-wrapper relative w-full aspect-[4/3] bg-slate-950 rounded-xl overflow-hidden border border-slate-800 mb-3">
+                        <video id="regVideo" autoplay muted playsinline class="w-full h-full object-cover"></video>
+                        <canvas id="regCanvas" class="hidden"></canvas>
+                        <div class="absolute inset-0 border-2 border-dashed border-sky-400/40 rounded-full m-12 pointer-events-none"></div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <button id="btnCaptureShot" type="button" class="flex-1 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold shadow-lg transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-aperture"></i> Capturar (<span id="shotCount">0</span>/3)
+                        </button>
+                        <label for="uploadFaceInput" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-lg transition flex items-center justify-center gap-2 cursor-pointer" title="Enviar foto do computador">
+                            <i class="fa-solid fa-upload"></i> Upload
+                        </label>
+                        <input id="uploadFaceInput" type="file" accept="image/*" class="hidden">
+                        <button id="btnClearShots" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold border border-slate-700 transition">
+                            Limpar
+                        </button>
+                    </div>
+
+                    <!-- Miniaturas -->
+                    <div id="capturedThumbnails" class="grid grid-cols-3 gap-3 mt-4">
+                        <div class="aspect-square rounded-xl border-2 border-dashed border-slate-700 flex items-center justify-center text-slate-600 text-xs">Foto 1</div>
+                        <div class="aspect-square rounded-xl border-2 border-dashed border-slate-700 flex items-center justify-center text-slate-600 text-xs">Foto 2</div>
+                        <div class="aspect-square rounded-xl border-2 border-dashed border-slate-700 flex items-center justify-center text-slate-600 text-xs">Foto 3</div>
+                    </div>
+                </div>
+
+                <!-- Formulário de Dados -->
+                <div class="lg:col-span-6 glass-panel rounded-2xl p-5">
+                    <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-id-card text-emerald-400"></i> Dados da Pessoa
+                    </h3>
+                    <form id="registerForm" class="space-y-4">
+                        <div>
+                            <label for="regName" class="block text-xs font-semibold text-slate-300 mb-1">Nome Completo *</label>
+                            <input id="regName" type="text" required placeholder="Ex: Carlos Eduardo Silva" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="regMatricula" class="block text-xs font-semibold text-slate-300 mb-1">ID / Matrícula *</label>
+                                <input id="regMatricula" type="text" required placeholder="Ex: 10452" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                            </div>
+                            <div>
+                                <label for="regDepartment" class="block text-xs font-semibold text-slate-300 mb-1">Setor / Departamento *</label>
+                                <input id="regDepartment" type="text" required placeholder="Ex: Engenharia" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="regRole" class="block text-xs font-semibold text-slate-300 mb-1">Cargo (Opcional)</label>
+                            <input id="regRole" type="text" placeholder="Ex: Analista" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                        </div>
+
+                        <div class="pt-2 space-y-3">
+                            <div id="regFeedbackBanner" class="hidden rounded-xl p-3 text-xs font-medium border leading-relaxed"></div>
+
+                            <button id="btnSavePerson" type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-floppy-disk"></i> Salvar Cadastro no Firebase
+                            </button>
+
+                            <button id="btnTestRtdb" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-plug-circle-check text-sky-400"></i> Testar RTDB (Leitura / Escrita)
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ABA 2: PESSOAS CADASTRADAS -->
+            <div id="tabPeople" class="admin-tab-content hidden glass-panel rounded-2xl p-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <h3 class="text-sm font-bold text-white">Gerenciar Pessoas Cadastradas</h3>
+                    <div class="relative w-full sm:w-72">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input id="searchPeople" type="text" placeholder="Buscar por nome, matrícula ou setor..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none">
+                    </div>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                                <th class="py-3 px-3">Pessoa</th>
+                                <th class="py-3 px-3">Matrícula</th>
+                                <th class="py-3 px-3">Setor</th>
+                                <th class="py-3 px-3">Cargo</th>
+                                <th class="py-3 px-3 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="peopleTableBody" class="divide-y divide-slate-800/60 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ABA 3: CHAMADA DIÁRIA (TODOS OS CADASTRADOS) -->
+            <div id="tabAttendance" class="admin-tab-content hidden space-y-4">
+                <!-- Cards de Resumo -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                    <div class="glass-panel rounded-2xl p-4">
+                        <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Cadastrados</p>
+                        <p id="attStatTotal" class="text-2xl font-extrabold text-white mt-1">0</p>
+                    </div>
+                    <div class="glass-panel rounded-2xl p-4 border-emerald-500/30">
+                        <p class="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold">Presentes</p>
+                        <p id="attStatPresent" class="text-2xl font-extrabold text-emerald-400 mt-1">0</p>
+                    </div>
+                    <div class="glass-panel rounded-2xl p-4 border-amber-500/30">
+                        <p class="text-[11px] uppercase tracking-wider text-amber-400 font-semibold">Férias</p>
+                        <p id="attStatVacation" class="text-2xl font-extrabold text-amber-400 mt-1">0</p>
+                    </div>
+                    <div class="glass-panel rounded-2xl p-4 border-indigo-500/30">
+                        <p class="text-[11px] uppercase tracking-wider text-indigo-400 font-semibold">Licença Médica</p>
+                        <p id="attStatMedical" class="text-2xl font-extrabold text-indigo-400 mt-1">0</p>
+                    </div>
+                    <div class="glass-panel rounded-2xl p-4 border-rose-500/30">
+                        <p class="text-[11px] uppercase tracking-wider text-rose-400 font-semibold">Ausentes</p>
+                        <p id="attStatAbsent" class="text-2xl font-extrabold text-rose-400 mt-1">0</p>
+                    </div>
+                </div>
+
+                <!-- Painel da Tabela de Chamada -->
+                <div class="glass-panel rounded-2xl p-5">
+                    <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1">
+                            <div>
+                                <label for="attDate" class="block text-[11px] text-slate-400 mb-1">Data da Chamada</label>
+                                <input id="attDate" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="attSearch" class="block text-[11px] text-slate-400 mb-1">Buscar Nome ou Matrícula</label>
+                                <input id="attSearch" type="text" placeholder="Ex: Carlos, 10452..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="attDept" class="block text-[11px] text-slate-400 mb-1">Setor</label>
+                                <input id="attDept" type="text" placeholder="Ex: Engenharia" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="attStatusFilter" class="block text-[11px] text-slate-400 mb-1">Status</label>
+                                <select id="attStatusFilter" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none">
+                                    <option value="all">Todos</option>
+                                    <option value="present">Presentes</option>
+                                    <option value="vacation">Férias</option>
+                                    <option value="medical">Licença Médica</option>
+                                    <option value="absent">Ausentes</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <button id="btnExportAttExcel" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition flex items-center gap-2">
+                                <i class="fa-solid fa-file-excel"></i> Excel
+                            </button>
+                            <button id="btnExportAttCSV" type="button" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition flex items-center gap-2">
+                                <i class="fa-solid fa-file-csv"></i> CSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                                    <th class="py-3 px-3">Pessoa</th>
+                                    <th class="py-3 px-3">Matrícula</th>
+                                    <th class="py-3 px-3">Setor</th>
+                                    <th class="py-3 px-3">Status / Afastamento</th>
+                                    <th class="py-3 px-3">1ª Entrada</th>
+                                    <th class="py-3 px-3 text-right">Registros</th>
+                                </tr>
+                            </thead>
+                            <tbody id="attendanceTableBody" class="divide-y divide-slate-800/60 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABA 4: HISTÓRICO DE ACESSOS -->
+            <div id="tabLogs" class="admin-tab-content hidden glass-panel rounded-2xl p-5">
+                <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                        <div>
+                            <label for="filterDate" class="block text-[11px] text-slate-400 mb-1">Filtrar por Data</label>
+                            <input id="filterDate" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="filterLogSearch" class="block text-[11px] text-slate-400 mb-1">Buscar Nome ou Matrícula</label>
+                            <input id="filterLogSearch" type="text" placeholder="Ex: Maria, 1020..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="filterDept" class="block text-[11px] text-slate-400 mb-1">Setor</label>
+                            <input id="filterDept" type="text" placeholder="Ex: Engenharia" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:border-sky-500 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button id="btnExportExcel" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition flex items-center gap-2">
+                            <i class="fa-solid fa-file-excel"></i> Exportar Excel
+                        </button>
+                        <button id="btnExportCSV" type="button" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition flex items-center gap-2">
+                            <i class="fa-solid fa-file-csv"></i> Exportar CSV
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                                <th class="py-3 px-3">Data</th>
+                                <th class="py-3 px-3">Hora</th>
+                                <th class="py-3 px-3">Nome</th>
+                                <th class="py-3 px-3">Matrícula</th>
+                                <th class="py-3 px-3">Setor</th>
+                                <th class="py-3 px-3 text-right">Precisão</th>
+                            </tr>
+                        </thead>
+                        <tbody id="logsTableBody" class="divide-y divide-slate-800/60 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== MODAL: LOGIN ADMINISTRATIVO ==================== -->
+    <div id="loginModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-sm w-full p-6 animate-pop shadow-2xl border border-slate-700">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-lock text-sky-400"></i> Acesso Administrativo
+                </h3>
+                <button id="btnCloseLogin" type="button" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <p class="text-xs text-slate-400 mb-4">Digite a senha de administrador para gerenciar cadastros e visualizar o histórico.</p>
+            <form id="loginForm" class="space-y-4">
+                <div>
+                    <label for="adminPasswordInput" class="block text-xs font-semibold text-slate-300 mb-1">Senha do Administrador</label>
+                    <input id="adminPasswordInput" type="password" required placeholder="••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                    <p class="text-[11px] text-slate-500 mt-1.5">Senha padrão: <strong class="text-sky-400">admin123</strong></p>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm transition">
+                    Entrar no Painel
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: CONFIRMAR EXCLUSÃO ==================== -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-sm w-full p-6 animate-pop shadow-2xl border border-slate-700 text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-3 text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="text-base font-bold text-white mb-1">Confirmar Exclusão</h3>
+            <p id="confirmModalText" class="text-xs text-slate-400 mb-5">Tem certeza que deseja excluir este registro?</p>
+            <div class="flex gap-3">
+                <button id="btnCancelConfirm" type="button" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Cancelar</button>
+                <button id="btnAcceptConfirm" type="button" class="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">Excluir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== CONTAINER DE TOASTS ==================== -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- ==================== SCRIPT PRINCIPAL (SEM ES MODULES) ==================== -->
+    <script>
+        (function () {
+            "use strict";
+
+            // ============================================================
+            // 1. CONSTANTES E ESTADO GLOBAL
+            // ============================================================
+            const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
+            const COOLDOWN_MS = 12000;
+            const ADMIN_PASS = "admin123";
+            const AI_LOAD_TIMEOUT_MS = 25000;
+
+            const firebaseConfig = {
+                apiKey: "AIzaSyDuTJQhtHTdyQe7-TgxDTiL_-8SSsl71v8",
+                authDomain: "reconhecimento-facial-8e210.firebaseapp.com",
+                databaseURL: "https://reconhecimento-facial-8e210-default-rtdb.firebaseio.com",
+                projectId: "reconhecimento-facial-8e210",
+                storageBucket: "reconhecimento-facial-8e210.firebasestorage.app",
+                messagingSenderId: "849820886730",
+                appId: "1:849820886730:web:49526acbf9ab60f561b633"
+            };
+
+            let db = null;
+            let peopleList = [];
+            let logsList = [];
+            let attendanceStatusMap = {}; // { [isoDate]: { [personId]: { status, updatedAt, dateBr } } }
+            let faceMatcher = null;
+            const lastSeenMap = new Map();
+
+            let modelsLoaded = false;
+            let isModelsLoading = false;
+            let kioskStream = null;
+            let regStream = null;
+            let isKioskPaused = false;
+            let isAdminLoggedIn = false;
+            let recognitionTimer = null;
+            let bannerTimeout = null;
+            let capturedShots = [];
+            let pendingDeleteId = null;
+
+            const $ = (id) => document.getElementById(id);
+
+            // ============================================================
+            // 2. UTILITÁRIOS: ERRO GLOBAL, TOAST E RELÓGIO
+            // ============================================================
+            function getTodayInputDate() {
+                const now = new Date();
+                const y = now.getFullYear();
+                const m = String(now.getMonth() + 1).padStart(2, "0");
+                const d = String(now.getDate()).padStart(2, "0");
+                return `${y}-${m}-${d}`;
+            }
+
+            function inputDateToBrDate(isoDate) {
+                if (!isoDate || !isoDate.includes("-")) return "";
+                const [y, m, d] = isoDate.split("-");
+                return `${d}/${m}/${y}`;
+            }
+
+            function showGlobalError(msg) {
+                const banner = $("globalErrorBanner");
+                const text = $("globalErrorText");
+                if (!banner || !text) return;
+                text.textContent = msg;
+                banner.classList.remove("hidden");
+            }
+
+            window.addEventListener("error", (event) => {
+                const msg = event.message || "Erro de execução detectado.";
+                showGlobalError(`Erro JS: ${msg}`);
+            });
+
+            window.addEventListener("unhandledrejection", (event) => {
+                const reason = event.reason ? (event.reason.message || String(event.reason)) : "Rejeição de promessa não tratada.";
+                showGlobalError(`Erro assíncrono: ${reason}`);
+            });
+
+            function showToast(message, type = "info") {
+                const container = $("toastContainer");
+                if (!container) return;
+                const colors = {
+                    success: "bg-emerald-950/95 border-emerald-500/60 text-emerald-200",
+                    error: "bg-rose-950/95 border-rose-500/60 text-rose-200",
+                    warning: "bg-amber-950/95 border-amber-500/60 text-amber-200",
+                    info: "bg-slate-900/95 border-sky-500/50 text-sky-100"
+                };
+                const icons = {
+                    success: "fa-circle-check text-emerald-400",
+                    error: "fa-circle-xmark text-rose-400",
+                    warning: "fa-triangle-exclamation text-amber-400",
+                    info: "fa-circle-info text-sky-400"
+                };
+                const toast = document.createElement("div");
+                toast.className = `pointer-events-auto flex items-start gap-2.5 p-3 rounded-xl border shadow-xl text-xs animate-pop ${colors[type] || colors.info}`;
+                toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} mt-0.5 flex-shrink-0"></i><span class="leading-relaxed">${message}</span>`;
+                container.appendChild(toast);
+                setTimeout(() => {
+                    toast.style.opacity = "0";
+                    toast.style.transition = "opacity 0.25s ease";
+                    setTimeout(() => toast.remove(), 260);
+                }, 4200);
+            }
+
+            function startClock() {
+                const update = () => {
+                    const el = $("liveClock");
+                    if (el) el.textContent = new Date().toLocaleTimeString("pt-BR");
+                };
+                update();
+                setInterval(update, 1000);
+            }
+
+            function setStatusBadge(dotId, textId, colorClass, text) {
+                const dot = $(dotId);
+                const label = $(textId);
+                if (dot) dot.className = `w-2 h-2 rounded-full ${colorClass}`;
+                if (label) label.textContent = text;
+            }
+
+            function generateId() {
+                if (window.crypto && typeof window.crypto.randomUUID === "function") {
+                    return window.crypto.randomUUID();
+                }
+                return "id_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
+            }
+
+            function escapeHtml(str) {
+                return String(str == null ? "" : str)
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/'/g, "&#39;");
+            }
+
+            // ============================================================
+            // 3. FIREBASE REALTIME DATABASE (COMPAT SDK)
+            // ============================================================
+            function initFirebase() {
+                try {
+                    if (typeof firebase === "undefined") {
+                        setStatusBadge("firebaseDot", "firebaseStatusText", "bg-rose-500", "RTDB: SDK não carregou");
+                        showGlobalError("Firebase SDK não foi carregado. Verifique sua conexão com a internet.");
+                        return;
+                    }
+                    if (!firebase.apps || firebase.apps.length === 0) {
+                        firebase.initializeApp(firebaseConfig);
+                    }
+                    db = firebase.database();
+
+                    db.ref(".info/connected").on("value", (snap) => {
+                        if (snap.val() === true) {
+                            setStatusBadge("firebaseDot", "firebaseStatusText", "bg-emerald-400", "RTDB: Conectado");
+                        } else {
+                            setStatusBadge("firebaseDot", "firebaseStatusText", "bg-amber-400", "RTDB: Desconectado");
+                        }
+                    });
+
+                    listenToFirebaseData();
+                } catch (err) {
+                    console.error("Erro Firebase RTDB:", err);
+                    setStatusBadge("firebaseDot", "firebaseStatusText", "bg-rose-500", "RTDB: Erro");
+                    showGlobalError(`Erro ao inicializar Firebase RTDB: ${err.message || err}`);
+                }
+            }
+
+            function handleDatabaseError(context, error) {
+                console.error(`Erro RTDB (${context}):`, error);
+                const msg = (error && error.message) ? error.message : String(error);
+                if (msg.includes("PERMISSION_DENIED") || (error && error.code === "PERMISSION_DENIED")) {
+                    setStatusBadge("firebaseDot", "firebaseStatusText", "bg-rose-500", "RTDB: Sem Permissão");
+                    showToast(`Sem permissão no RTDB ao ${context}. No Console Firebase > Realtime Database > Regras, defina ".read": true e ".write": true.`, "error");
+                } else {
+                    setStatusBadge("firebaseDot", "firebaseStatusText", "bg-rose-500", "RTDB: Erro");
+                    showToast(`Erro RTDB ao ${context}: ${msg}`, "error");
+                }
+            }
+
+            function listenToFirebaseData() {
+                if (!db) return;
+
+                db.ref("people").on("value", (snapshot) => {
+                    const val = snapshot.val() || {};
+                    peopleList = Object.entries(val).map(([id, data]) => {
+                        let descriptors = [];
+                        try {
+                            descriptors = typeof data.descriptors === "string"
+                                ? JSON.parse(data.descriptors)
+                                : (Array.isArray(data.descriptors) ? data.descriptors : []);
+                        } catch (e) {
+                            descriptors = [];
+                        }
+                        return Object.assign({ id }, data, { descriptors });
+                    });
+                    peopleList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+                    rebuildFaceMatcher();
+                    renderPeopleTable();
+                    renderAttendanceTable();
+                    updateCounters();
+                }, (err) => handleDatabaseError("ler pessoas", err));
+
+                db.ref("logs").on("value", (snapshot) => {
+                    const val = snapshot.val() || {};
+                    logsList = Object.entries(val).map(([id, data]) => Object.assign({ id }, data));
+                    logsList.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                    renderRecentKioskLogs();
+                    renderAttendanceTable();
+                    renderLogsTable();
+                    updateCounters();
+                }, (err) => handleDatabaseError("ler logs", err));
+
+                db.ref("attendanceStatus").on("value", (snapshot) => {
+                    attendanceStatusMap = snapshot.val() || {};
+                    renderAttendanceTable();
+                }, (err) => handleDatabaseError("ler afastamentos", err));
+            }
+
+            function updateCounters() {
+                const count = peopleList.length;
+                $("registeredCountBadge").textContent = `${count} cadastrado${count === 1 ? "" : "s"}`;
+                $("adminPeopleCount").textContent = String(count);
+                $("adminLogsCount").textContent = String(logsList.length);
+            }
+
+            // ============================================================
+            // 4. CARREGAMENTO ASSÍNCRONO DOS MODELOS DE IA (NÃO-BLOQUEANTE)
+            // ============================================================
+            function withTimeout(promise, ms, label) {
+                return Promise.race([
+                    promise,
+                    new Promise((_, reject) =>
+                        setTimeout(() => reject(new Error(`Timeout ao carregar ${label} (${ms / 1000}s)`)), ms)
+                    )
+                ]);
+            }
+
+            async function loadFaceModels() {
+                if (isModelsLoading) return;
+                isModelsLoading = true;
+                $("btnRetryAI").classList.add("hidden");
+                setStatusBadge("aiDot", "aiStatusText", "bg-amber-400 animate-pulse", "IA: Carregando modelos...");
+
+                try {
+                    if (typeof faceapi === "undefined") {
+                        throw new Error("Biblioteca face-api.js não carregada.");
+                    }
+
+                    await withTimeout(
+                        Promise.all([
+                            faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+                            faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+                            faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+                        ]),
+                        AI_LOAD_TIMEOUT_MS,
+                        "modelos de IA"
+                    );
+
+                    modelsLoaded = true;
+                    setStatusBadge("aiDot", "aiStatusText", "bg-emerald-400", "IA: Pronta");
+                    rebuildFaceMatcher();
+                    showToast("Modelos de reconhecimento facial prontos!", "success");
+                } catch (err) {
+                    console.error("Erro ao carregar modelos IA:", err);
+                    modelsLoaded = false;
+                    setStatusBadge("aiDot", "aiStatusText", "bg-rose-500", "IA: Erro ao carregar");
+                    $("btnRetryAI").classList.remove("hidden");
+                    showToast(`Falha ao carregar IA: ${err.message || err}. Clique em "Recarregar IA".`, "error");
+                } finally {
+                    isModelsLoading = false;
+                }
+            }
+
+            function rebuildFaceMatcher() {
+                if (!modelsLoaded || typeof faceapi === "undefined" || peopleList.length === 0) {
+                    faceMatcher = null;
+                    return;
+                }
+                const labeled = [];
+                for (const person of peopleList) {
+                    if (Array.isArray(person.descriptors) && person.descriptors.length > 0) {
+                        const validVectors = person.descriptors
+                            .filter(arr => Array.isArray(arr) && arr.length === 128)
+                            .map(arr => new Float32Array(arr));
+                        if (validVectors.length > 0) {
+                            labeled.push(new faceapi.LabeledFaceDescriptors(person.id, validVectors));
+                        }
+                    }
+                }
+                faceMatcher = labeled.length > 0 ? new faceapi.FaceMatcher(labeled, 0.55) : null;
+            }
+
+            // ============================================================
+            // 5. WEBCAM & RECONHECIMENTO EM TEMPO REAL (KIOSK)
+            // ============================================================
+            async function startKioskCamera() {
+                const video = $("kioskVideo");
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    setStatusBadge("camDot", "camStatusText", "bg-rose-500", "Webcam: Não suportada");
+                    $("kioskCamPlaceholderMsg").textContent = "Este navegador não suporta acesso à webcam.";
+                    $("kioskCamPlaceholder").classList.remove("hidden");
+                    return;
+                }
+                try {
+                    if (kioskStream) {
+                        kioskStream.getTracks().forEach(t => t.stop());
+                    }
+                    setStatusBadge("camDot", "camStatusText", "bg-amber-400 animate-pulse", "Webcam: Solicitando...");
+                    kioskStream = await navigator.mediaDevices.getUserMedia({
+                        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+                        audio: false
+                    });
+                    video.srcObject = kioskStream;
+                    $("kioskCamPlaceholder").classList.add("hidden");
+                    $("camLiveDot").className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse";
+                    $("kioskScanLine").classList.remove("hidden");
+                    setStatusBadge("camDot", "camStatusText", "bg-emerald-400", "Webcam: Ativa");
+                    isKioskPaused = false;
+                    startRecognitionLoop();
+                } catch (err) {
+                    console.error("Erro câmera kiosk:", err);
+                    $("kioskCamPlaceholderMsg").textContent = "Sem permissão ou nenhuma câmera encontrada.";
+                    $("kioskCamPlaceholder").classList.remove("hidden");
+                    $("camLiveDot").className = "w-2.5 h-2.5 rounded-full bg-rose-500";
+                    $("kioskScanLine").classList.add("hidden");
+                    setStatusBadge("camDot", "camStatusText", "bg-rose-500", "Webcam: Indisponível");
+                }
+            }
+
+            function startRecognitionLoop() {
+                if (recognitionTimer) clearInterval(recognitionTimer);
+                const video = $("kioskVideo");
+                const canvas = $("kioskCanvas");
+
+                recognitionTimer = setInterval(async () => {
+                    try {
+                        if (isKioskPaused || !modelsLoaded || video.paused || video.ended || video.readyState < 2) return;
+                        if ($("viewKiosk").classList.contains("hidden")) return;
+
+                        const displaySize = { width: video.clientWidth, height: video.clientHeight };
+                        if (!displaySize.width || !displaySize.height) return;
+
+                        faceapi.matchDimensions(canvas, displaySize);
+                        const detections = await faceapi
+                            .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+                            .withFaceLandmarks()
+                            .withFaceDescriptors();
+
+                        const resized = faceapi.resizeResults(detections, displaySize);
+                        const ctx = canvas.getContext("2d");
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                        for (const det of resized) {
+                            const box = det.detection.box;
+                            let label = "Desconhecido";
+                            let color = "#f59e0b";
+
+                            if (faceMatcher) {
+                                const match = faceMatcher.findBestMatch(det.descriptor);
+                                if (match.label !== "unknown") {
+                                    const person = peopleList.find(p => p.id === match.label);
+                                    if (person) {
+                                        const confidence = Math.max(0, Math.min(99, Math.round((1 - match.distance) * 100)));
+                                        label = `${person.name} (${confidence}%)`;
+                                        color = "#10b981";
+                                        handlePersonRecognized(person, confidence);
+                                    }
+                                }
+                            }
+
+                            ctx.strokeStyle = color;
+                            ctx.lineWidth = 3;
+                            ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+                            ctx.save();
+                            ctx.translate(box.x + box.width, box.y - 8);
+                            ctx.scale(-1, 1);
+                            ctx.font = "bold 13px Inter, sans-serif";
+                            const textWidth = ctx.measureText(label).width;
+                            ctx.fillStyle = color;
+                            ctx.fillRect(0, -18, textWidth + 12, 22);
+                            ctx.fillStyle = "#0f172a";
+                            ctx.fillText(label, 6, -3);
+                            ctx.restore();
+                        }
+                    } catch (err) {
+                        console.warn("Frame recognition warning:", err);
+                    }
+                }, 480);
+            }
+
+            async function handlePersonRecognized(person, confidence) {
+                const now = Date.now();
+                const last = lastSeenMap.get(person.id) || 0;
+                if (now - last < COOLDOWN_MS) return;
+
+                lastSeenMap.set(person.id, now);
+                const dateObj = new Date(now);
+                const logEntry = {
+                    personId: person.id,
+                    name: person.name,
+                    matricula: person.matricula || "-",
+                    department: person.department || "-",
+                    confidence,
+                    timestamp: now,
+                    dateStr: dateObj.toLocaleDateString("pt-BR"),
+                    timeStr: dateObj.toLocaleTimeString("pt-BR")
+                };
+
+                showWelcomeBanner(person, logEntry);
+
+                if (db) {
+                    try {
+                        await db.ref("logs").push(logEntry);
+                    } catch (err) {
+                        handleDatabaseError("salvar log", err);
+                    }
+                } else {
+                    logsList.unshift(Object.assign({ id: generateId() }, logEntry));
+                    renderRecentKioskLogs();
+                    renderAttendanceTable();
+                    renderLogsTable();
+                    updateCounters();
+                }
+            }
+
+            function showWelcomeBanner(person, logEntry) {
+                $("wbAvatar").src = person.photo || "https://placehold.co/96x96/0f172a/38bdf8?text=OK";
+                $("wbName").textContent = person.name;
+                $("wbMeta").textContent = `Matrícula: ${person.matricula || "-"} • ${person.department || "-"}`;
+                $("wbConfidence").textContent = `${logEntry.confidence}% precisão`;
+                $("wbTime").textContent = logEntry.timeStr;
+                $("welcomeBanner").classList.remove("hidden");
+
+                if (bannerTimeout) clearTimeout(bannerTimeout);
+                bannerTimeout = setTimeout(() => {
+                    $("welcomeBanner").classList.add("hidden");
+                }, 5000);
+            }
+
+            function renderRecentKioskLogs() {
+                const container = $("kioskRecentLogs");
+                const recent = logsList.slice(0, 12);
+                if (recent.length === 0) {
+                    container.innerHTML = `<div class="text-center py-8 text-slate-500 text-xs"><i class="fa-regular fa-clipboard text-2xl mb-2 block opacity-50"></i>Aguardando registros...</div>`;
+                    return;
+                }
+                container.innerHTML = recent.map(log => `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/80 border border-slate-800/80">
+                        <div class="min-w-0 pr-2">
+                            <p class="text-xs font-bold text-white truncate">${escapeHtml(log.name)}</p>
+                            <p class="text-[11px] text-slate-400 truncate">${escapeHtml(log.department || "-")} • Mat: ${escapeHtml(log.matricula || "-")}</p>
+                        </div>
+                        <div class="text-right flex-shrink-0">
+                            <p class="text-xs font-mono font-semibold text-emerald-400">${escapeHtml(log.timeStr)}</p>
+                            <p class="text-[10px] text-slate-500">${escapeHtml(log.dateStr)}</p>
+                        </div>
+                    </div>
+                `).join("");
+            }
+
+            // ============================================================
+            // 6. PAINEL ADMINISTRATIVO & NAVEGAÇÃO
+            // ============================================================
+            function switchToAdmin() {
+                $("viewKiosk").classList.add("hidden");
+                $("viewAdmin").classList.remove("hidden");
+                $("btnToggleAdminText").textContent = "Voltar ao Kiosk";
+                startRegCamera();
+                renderAttendanceTable();
+            }
+
+            function switchToKiosk() {
+                $("viewAdmin").classList.add("hidden");
+                $("viewKiosk").classList.remove("hidden");
+                $("btnToggleAdminText").textContent = "Painel Admin";
+                stopRegCamera();
+            }
+
+            async function startRegCamera() {
+                if (regStream) return;
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+                try {
+                    regStream = await navigator.mediaDevices.getUserMedia({
+                        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+                        audio: false
+                    });
+                    $("regVideo").srcObject = regStream;
+                } catch (err) {
+                    showToast("Não foi possível acessar a webcam para cadastro. Você ainda pode usar o botão Upload.", "warning");
+                }
+            }
+
+            function stopRegCamera() {
+                if (regStream) {
+                    regStream.getTracks().forEach(t => t.stop());
+                    regStream = null;
+                }
+            }
+
+            // ============================================================
+            // 7. CADASTRO DE PESSOAS (WEBCAM / UPLOAD / COMPRESSÃO)
+            // ============================================================
+            function showRegFeedback(type, message) {
+                const banner = $("regFeedbackBanner");
+                banner.className = "rounded-xl p-3 text-xs font-medium border leading-relaxed";
+                if (type === "success") {
+                    banner.classList.add("bg-emerald-500/15", "border-emerald-500/40", "text-emerald-300");
+                } else if (type === "error") {
+                    banner.classList.add("bg-rose-500/15", "border-rose-500/40", "text-rose-300");
+                } else {
+                    banner.classList.add("bg-amber-500/15", "border-amber-500/40", "text-amber-300");
+                }
+                banner.innerHTML = message;
+            }
+
+            function sanitizeDescriptor(raw) {
+                return Array.from(raw || []).map(v => {
+                    const n = Number(v);
+                    return Number.isFinite(n) ? n : 0;
+                });
+            }
+
+            function createCompressedThumbnail(source, isVideoMirror) {
+                const maxDim = 160;
+                const srcW = source.videoWidth || source.naturalWidth || source.width || maxDim;
+                const srcH = source.videoHeight || source.naturalHeight || source.height || maxDim;
+                const scale = Math.min(maxDim / srcW, maxDim / srcH, 1);
+                const w = Math.max(1, Math.round(srcW * scale));
+                const h = Math.max(1, Math.round(srcH * scale));
+
+                const canvas = $("regCanvas");
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext("2d");
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                if (isVideoMirror) {
+                    ctx.translate(w, 0);
+                    ctx.scale(-1, 1);
+                }
+                ctx.drawImage(source, 0, 0, w, h);
+                return canvas.toDataURL("image/jpeg", 0.6);
+            }
+
+            async function detectFaceWithFallback(mediaEl) {
+                let det = await faceapi
+                    .detectSingleFace(mediaEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+                if (!det) {
+                    det = await faceapi
+                        .detectSingleFace(mediaEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.3 }))
+                        .withFaceLandmarks()
+                        .withFaceDescriptor();
+                }
+                return det;
+            }
+
+            function renderCapturedShots() {
+                $("shotCount").textContent = String(capturedShots.length);
+                let html = "";
+                for (let i = 0; i < 3; i++) {
+                    const shot = capturedShots[i];
+                    if (shot) {
+                        html += `<div class="aspect-square rounded-xl overflow-hidden border-2 border-emerald-500/70 relative bg-slate-900">
+                            <img src="${shot.photo}" alt="Foto ${i + 1}" class="w-full h-full object-cover">
+                            <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-emerald-600 text-[10px] font-bold text-white">${i + 1}</span>
+                        </div>`;
+                    } else {
+                        html += `<div class="aspect-square rounded-xl border-2 border-dashed border-slate-700 flex items-center justify-center text-slate-600 text-xs">Foto ${i + 1}</div>`;
+                    }
+                }
+                $("capturedThumbnails").innerHTML = html;
+            }
+
+            // ============================================================
+            // 8. TABELAS: PESSOAS, CHAMADA DIÁRIA & AFASTAMENTOS, LOGS
+            // ============================================================
+            function renderPeopleTable() {
+                const search = ($("searchPeople").value || "").toLowerCase();
+                const filtered = peopleList.filter(p =>
+                    (p.name || "").toLowerCase().includes(search) ||
+                    (p.matricula || "").toLowerCase().includes(search) ||
+                    (p.department || "").toLowerCase().includes(search)
+                );
+                const tbody = $("peopleTableBody");
+                if (filtered.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-slate-500 text-xs">Nenhuma pessoa cadastrada encontrada.</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = filtered.map(p => `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-2.5 px-3">
+                            <div class="flex items-center gap-3">
+                                <img src="${escapeHtml(p.photo || "https://placehold.co/48x48/0f172a/38bdf8?text=ID")}" alt="${escapeHtml(p.name)}" class="w-9 h-9 rounded-lg object-cover border border-slate-700 flex-shrink-0">
+                                <span class="text-xs font-semibold text-white">${escapeHtml(p.name)}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs font-mono text-slate-300">${escapeHtml(p.matricula || "-")}</td>
+                        <td class="py-2.5 px-3 text-xs text-slate-300">${escapeHtml(p.department || "-")}</td>
+                        <td class="py-2.5 px-3 text-xs text-slate-400">${escapeHtml(p.role || "-")}</td>
+                        <td class="py-2.5 px-3 text-right">
+                            <button type="button" data-delete-id="${escapeHtml(p.id)}" data-delete-name="${escapeHtml(p.name)}" class="btn-delete-person px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
+                                <i class="fa-solid fa-trash-can mr-1"></i> Excluir
+                            </button>
+                        </td>
+                    </tr>
+                `).join("");
+
+                tbody.querySelectorAll(".btn-delete-person").forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        pendingDeleteId = btn.dataset.deleteId;
+                        $("confirmModalText").textContent = `Tem certeza que deseja excluir "${btn.dataset.deleteName}"?`;
+                        $("confirmModal").classList.remove("hidden");
+                    });
+                });
+            }
+
+            async function setManualAttendanceStatus(personId, personName, isoDate, newStatus) {
+                const dateBr = inputDateToBrDate(isoDate);
+                if (!attendanceStatusMap[isoDate]) attendanceStatusMap[isoDate] = {};
+
+                try {
+                    if (newStatus === "absent") {
+                        delete attendanceStatusMap[isoDate][personId];
+                        if (db) {
+                            await db.ref(`attendanceStatus/${isoDate}/${personId}`).remove();
+                        }
+                        showToast(`${personName} marcado como Ausente (${dateBr}).`, "info");
+                    } else {
+                        const payload = {
+                            status: newStatus,
+                            dateBr,
+                            updatedAt: Date.now()
+                        };
+                        attendanceStatusMap[isoDate][personId] = payload;
+                        if (db) {
+                            await db.ref(`attendanceStatus/${isoDate}/${personId}`).set(payload);
+                        }
+                        const label = newStatus === "vacation" ? "Férias" : "Licença Médica";
+                        showToast(`${personName} indicado como ${label} (${dateBr}).`, "success");
+                    }
+                    renderAttendanceTable();
+                } catch (err) {
+                    handleDatabaseError("atualizar status da chamada", err);
+                }
+            }
+
+            function getDailyAttendanceRows() {
+                const selectedIso = $("attDate").value || getTodayInputDate();
+                const selectedBr = inputDateToBrDate(selectedIso);
+                const search = ($("attSearch").value || "").toLowerCase().trim();
+                const dept = ($("attDept").value || "").toLowerCase().trim();
+                const statusFilter = $("attStatusFilter").value || "all";
+
+                const dayLogsByPerson = new Map();
+                for (const log of logsList) {
+                    if (log.dateStr !== selectedBr) continue;
+                    const key = log.personId || `mat:${log.matricula || ""}`;
+                    if (!dayLogsByPerson.has(key)) dayLogsByPerson.set(key, []);
+                    dayLogsByPerson.get(key).push(log);
+                }
+
+                const dayManualMap = attendanceStatusMap[selectedIso] || {};
+
+                const baseList = peopleList.map(person => {
+                    const matchedLogs = dayLogsByPerson.get(person.id) || dayLogsByPerson.get(`mat:${person.matricula || ""}`) || [];
+                    const sortedAsc = [...matchedLogs].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+                    const hasRecognition = sortedAsc.length > 0;
+                    const manualEntry = dayManualMap[person.id] || null;
+
+                    let statusKey = "absent";
+                    let statusLabel = "Ausente";
+                    let sourceLabel = "Sem registro";
+
+                    if (hasRecognition) {
+                        statusKey = "present";
+                        statusLabel = "Presente";
+                        sourceLabel = "Reconhecimento Facial";
+                    } else if (manualEntry && (manualEntry.status === "vacation" || manualEntry.status === "medical")) {
+                        statusKey = manualEntry.status;
+                        statusLabel = manualEntry.status === "vacation" ? "Férias" : "Licença Médica";
+                        sourceLabel = "Indicação Manual";
+                    }
+
+                    return {
+                        id: person.id,
+                        name: person.name || "-",
+                        matricula: person.matricula || "-",
+                        department: person.department || "-",
+                        role: person.role || "-",
+                        photo: person.photo || "https://placehold.co/48x48/0f172a/38bdf8?text=ID",
+                        statusKey,
+                        statusLabel,
+                        sourceLabel,
+                        hasRecognition,
+                        firstTime: hasRecognition ? (sortedAsc[0].timeStr || "-") : "-",
+                        count: sortedAsc.length,
+                        dateBr: selectedBr,
+                        dateIso: selectedIso
+                    };
+                });
+
+                const filtered = baseList.filter(row => {
+                    if (search) {
+                        const matchName = row.name.toLowerCase().includes(search);
+                        const matchMat = row.matricula.toLowerCase().includes(search);
+                        if (!matchName && !matchMat) return false;
+                    }
+                    if (dept && !row.department.toLowerCase().includes(dept)) return false;
+                    if (statusFilter !== "all" && row.statusKey !== statusFilter) return false;
+                    return true;
+                });
+
+                return { baseList, filtered, selectedBr, selectedIso };
+            }
+
+            function renderStatusBadge(row) {
+                if (row.statusKey === "present") {
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[11px] font-bold"><i class="fa-solid fa-circle-check"></i> Presente</span>`;
+                }
+                if (row.statusKey === "vacation") {
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] font-bold"><i class="fa-solid fa-umbrella-beach"></i> Férias</span>`;
+                }
+                if (row.statusKey === "medical") {
+                    return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/40 text-indigo-300 text-[11px] font-bold"><i class="fa-solid fa-notes-medical"></i> Licença Médica</span>`;
+                }
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-400 text-[11px] font-bold"><i class="fa-solid fa-circle-xmark"></i> Ausente</span>`;
+            }
+
+            function renderAttendanceTable() {
+                const tbody = $("attendanceTableBody");
+                if (!tbody) return;
+
+                const { baseList, filtered, selectedIso } = getDailyAttendanceRows();
+                const total = baseList.length;
+                const presentCount = baseList.filter(r => r.statusKey === "present").length;
+                const vacationCount = baseList.filter(r => r.statusKey === "vacation").length;
+                const medicalCount = baseList.filter(r => r.statusKey === "medical").length;
+                const absentCount = baseList.filter(r => r.statusKey === "absent").length;
+
+                $("attStatTotal").textContent = String(total);
+                $("attStatPresent").textContent = String(presentCount);
+                $("attStatVacation").textContent = String(vacationCount);
+                $("attStatMedical").textContent = String(medicalCount);
+                $("attStatAbsent").textContent = String(absentCount);
+
+                if (filtered.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-500 text-xs">Nenhuma pessoa encontrada para os filtros selecionados.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = filtered.map(row => `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-2.5 px-3">
+                            <div class="flex items-center gap-3">
+                                <img src="${escapeHtml(row.photo)}" alt="${escapeHtml(row.name)}" class="w-9 h-9 rounded-lg object-cover border border-slate-700 flex-shrink-0">
+                                <div class="min-w-0">
+                                    <p class="text-xs font-semibold text-white truncate">${escapeHtml(row.name)}</p>
+                                    <p class="text-[10px] text-slate-500 truncate">${escapeHtml(row.role)}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs font-mono text-slate-300">${escapeHtml(row.matricula)}</td>
+                        <td class="py-2.5 px-3 text-xs text-slate-300">${escapeHtml(row.department)}</td>
+                        <td class="py-2.5 px-3">
+                            <div class="flex flex-wrap items-center gap-2">
+                                ${renderStatusBadge(row)}
+                                ${row.hasRecognition
+                                    ? `<span class="text-[10px] text-slate-500">via câmera</span>`
+                                    : `<select data-person-id="${escapeHtml(row.id)}" data-person-name="${escapeHtml(row.name)}" class="att-status-select px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none">
+                                        <option value="absent" ${row.statusKey === "absent" ? "selected" : ""}>Ausente</option>
+                                        <option value="vacation" ${row.statusKey === "vacation" ? "selected" : ""}>Férias</option>
+                                        <option value="medical" ${row.statusKey === "medical" ? "selected" : ""}>Licença Médica</option>
+                                    </select>`
+                                }
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs font-mono ${row.hasRecognition ? "text-sky-400 font-semibold" : "text-slate-500"}">${escapeHtml(row.firstTime)}</td>
+                        <td class="py-2.5 px-3 text-xs text-right font-mono text-slate-300">${row.count}</td>
+                    </tr>
+                `).join("");
+
+                tbody.querySelectorAll(".att-status-select").forEach(select => {
+                    select.addEventListener("change", () => {
+                        setManualAttendanceStatus(
+                            select.dataset.personId,
+                            select.dataset.personName,
+                            selectedIso,
+                            select.value
+                        );
+                    });
+                });
+            }
+
+            function getFilteredLogs() {
+                const filterDate = $("filterDate").value;
+                const search = ($("filterLogSearch").value || "").toLowerCase();
+                const dept = ($("filterDept").value || "").toLowerCase();
+
+                return logsList.filter(log => {
+                    if (filterDate && log.dateStr) {
+                        const parts = log.dateStr.split("/");
+                        if (parts.length === 3 && `${parts[2]}-${parts[1]}-${parts[0]}` !== filterDate) return false;
+                    }
+                    if (search) {
+                        const matchName = (log.name || "").toLowerCase().includes(search);
+                        const matchMat = (log.matricula || "").toLowerCase().includes(search);
+                        if (!matchName && !matchMat) return false;
+                    }
+                    if (dept && !(log.department || "").toLowerCase().includes(dept)) return false;
+                    return true;
+                });
+            }
+
+            function renderLogsTable() {
+                const filtered = getFilteredLogs();
+                const tbody = $("logsTableBody");
+                if (filtered.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-500 text-xs">Nenhum registro encontrado para os filtros atuais.</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = filtered.map(log => `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-2.5 px-3 text-xs text-slate-300 font-mono">${escapeHtml(log.dateStr)}</td>
+                        <td class="py-2.5 px-3 text-xs text-sky-400 font-mono font-semibold">${escapeHtml(log.timeStr)}</td>
+                        <td class="py-2.5 px-3 text-xs font-semibold text-white">${escapeHtml(log.name)}</td>
+                        <td class="py-2.5 px-3 text-xs text-slate-300 font-mono">${escapeHtml(log.matricula || "-")}</td>
+                        <td class="py-2.5 px-3 text-xs text-slate-300">${escapeHtml(log.department || "-")}</td>
+                        <td class="py-2.5 px-3 text-xs text-right font-mono text-emerald-400">${log.confidence || 0}%</td>
+                    </tr>
+                `).join("");
+            }
+
+            // ============================================================
+            // 9. EVENT LISTENERS E INICIALIZAÇÃO IMEDIATA
+            // ============================================================
+            function bindEvents() {
+                $("attDate").value = getTodayInputDate();
+
+                $("btnDismissGlobalError").addEventListener("click", () => {
+                    $("globalErrorBanner").classList.add("hidden");
+                });
+
+                $("btnRetryAI").addEventListener("click", () => loadFaceModels());
+
+                $("btnFullscreen").addEventListener("click", () => {
+                    try {
+                        if (!document.fullscreenElement) {
+                            document.documentElement.requestFullscreen();
+                        } else {
+                            document.exitFullscreen();
+                        }
+                    } catch (e) {
+                        showToast("Tela cheia não suportada neste ambiente.", "warning");
+                    }
+                });
+
+                $("btnToggleCam").addEventListener("click", () => {
+                    isKioskPaused = !isKioskPaused;
+                    if (isKioskPaused) {
+                        $("btnToggleCam").innerHTML = `<i class="fa-solid fa-video mr-1"></i> Retomar`;
+                        $("kioskScanLine").classList.add("hidden");
+                        $("camLiveDot").className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+                    } else {
+                        $("btnToggleCam").innerHTML = `<i class="fa-solid fa-video-slash mr-1"></i> Pausar`;
+                        $("kioskScanLine").classList.remove("hidden");
+                        $("camLiveDot").className = "w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse";
+                    }
+                });
+
+                $("btnRetryCam").addEventListener("click", () => startKioskCamera());
+
+                $("btnToggleAdmin").addEventListener("click", () => {
+                    if (!$("viewAdmin").classList.contains("hidden")) {
+                        switchToKiosk();
+                    } else if (isAdminLoggedIn) {
+                        switchToAdmin();
+                    } else {
+                        $("adminPasswordInput").value = "";
+                        $("loginModal").classList.remove("hidden");
+                        setTimeout(() => $("adminPasswordInput").focus(), 100);
+                    }
+                });
+
+                $("btnCloseLogin").addEventListener("click", () => $("loginModal").classList.add("hidden"));
+
+                $("loginForm").addEventListener("submit", (e) => {
+                    e.preventDefault();
+                    if ($("adminPasswordInput").value === ADMIN_PASS) {
+                        isAdminLoggedIn = true;
+                        $("loginModal").classList.add("hidden");
+                        showToast("Acesso administrativo liberado.", "success");
+                        switchToAdmin();
+                    } else {
+                        showToast("Senha incorreta!", "error");
+                    }
+                });
+
+                $("btnAdminLogout").addEventListener("click", () => {
+                    isAdminLoggedIn = false;
+                    switchToKiosk();
+                    showToast("Sessão administrativa encerrada.", "info");
+                });
+
+                document.querySelectorAll(".admin-tab").forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        document.querySelectorAll(".admin-tab").forEach(b => {
+                            b.classList.remove("bg-sky-600", "text-white");
+                            b.classList.add("bg-slate-800", "text-slate-300");
+                        });
+                        btn.classList.add("bg-sky-600", "text-white");
+                        btn.classList.remove("bg-slate-800", "text-slate-300");
+
+                        document.querySelectorAll(".admin-tab-content").forEach(c => c.classList.add("hidden"));
+                        $(btn.dataset.tab).classList.remove("hidden");
+
+                        if (btn.dataset.tab === "tabAttendance") {
+                            renderAttendanceTable();
+                        }
+                    });
+                });
+
+                $("btnCaptureShot").addEventListener("click", async () => {
+                    if (capturedShots.length >= 3) {
+                        showToast("Limite máximo de 3 fotos atingido.", "warning");
+                        return;
+                    }
+                    if (!modelsLoaded) {
+                        showRegFeedback("warning", `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Os modelos de IA ainda não estão prontos. Aguarde o indicador "IA: Pronta" no topo.`);
+                        return;
+                    }
+                    const video = $("regVideo");
+                    if (!video.srcObject || video.readyState < 2) {
+                        showRegFeedback("warning", `<i class="fa-solid fa-camera-slash mr-1"></i> Webcam indisponível. Use o botão <strong>Upload</strong> para enviar uma foto.`);
+                        return;
+                    }
+                    try {
+                        const det = await detectFaceWithFallback(video);
+                        if (!det) {
+                            showRegFeedback("warning", `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Nenhum rosto detectado na webcam. Melhore a iluminação e olhe para a câmera.`);
+                            return;
+                        }
+                        const photo = createCompressedThumbnail(video, true);
+                        capturedShots.push({ photo, descriptor: sanitizeDescriptor(det.descriptor) });
+                        renderCapturedShots();
+                        showRegFeedback("success", `<i class="fa-solid fa-circle-check mr-1"></i> Foto ${capturedShots.length} capturada com sucesso!`);
+                    } catch (err) {
+                        showRegFeedback("error", `<i class="fa-solid fa-circle-xmark mr-1"></i> Erro ao capturar rosto: ${escapeHtml(err.message || err)}`);
+                    }
+                });
+
+                $("uploadFaceInput").addEventListener("change", async (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    if (capturedShots.length >= 3) {
+                        showToast("Limite máximo de 3 fotos atingido.", "warning");
+                        return;
+                    }
+                    if (!modelsLoaded) {
+                        showRegFeedback("warning", `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Aguarde os modelos de IA carregarem antes de processar a foto.`);
+                        return;
+                    }
+                    try {
+                        const img = await faceapi.bufferToImage(file);
+                        const det = await detectFaceWithFallback(img);
+                        if (!det) {
+                            showRegFeedback("warning", `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Nenhum rosto detectado nessa imagem. Escolha uma foto frontal e bem iluminada.`);
+                            return;
+                        }
+                        const photo = createCompressedThumbnail(img, false);
+                        capturedShots.push({ photo, descriptor: sanitizeDescriptor(det.descriptor) });
+                        renderCapturedShots();
+                        showRegFeedback("success", `<i class="fa-solid fa-circle-check mr-1"></i> Foto ${capturedShots.length} adicionada por upload!`);
+                    } catch (err) {
+                        showRegFeedback("error", `<i class="fa-solid fa-circle-xmark mr-1"></i> Erro ao processar imagem: ${escapeHtml(err.message || err)}`);
+                    }
+                });
+
+                $("btnClearShots").addEventListener("click", () => {
+                    capturedShots = [];
+                    renderCapturedShots();
+                    $("regFeedbackBanner").classList.add("hidden");
+                });
+
+                $("btnTestRtdb").addEventListener("click", async () => {
+                    if (!db) {
+                        showRegFeedback("error", `<i class="fa-solid fa-circle-xmark mr-1"></i> Firebase Realtime Database não está inicializado.`);
+                        return;
+                    }
+                    const btn = $("btnTestRtdb");
+                    btn.disabled = true;
+                    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Testando RTDB...`;
+                    try {
+                        const ref = db.ref("_healthcheck/lastPing");
+                        await ref.set({ timestamp: Date.now(), status: "ok" });
+                        const snap = await ref.once("value");
+                        if (snap.exists()) {
+                            showRegFeedback("success", `<i class="fa-solid fa-circle-check mr-1"></i> Leitura e escrita no Firebase RTDB funcionando perfeitamente!`);
+                            showToast("Teste RTDB OK!", "success");
+                        } else {
+                            showRegFeedback("warning", `<i class="fa-solid fa-triangle-exclamation mr-1"></i> Escrita ok, mas não foi possível confirmar a leitura.`);
+                        }
+                    } catch (err) {
+                        const msg = err && err.message ? err.message : String(err);
+                        if (msg.includes("PERMISSION_DENIED")) {
+                            showRegFeedback("error", `<i class="fa-solid fa-lock mr-1"></i> <strong>PERMISSION_DENIED:</strong> No Console Firebase → Realtime Database → Regras, defina <code>".read": true, ".write": true</code>.`);
+                        } else {
+                            showRegFeedback("error", `<i class="fa-solid fa-circle-xmark mr-1"></i> Falha no teste RTDB: ${escapeHtml(msg)}`);
+                        }
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = `<i class="fa-solid fa-plug-circle-check text-sky-400"></i> Testar RTDB (Leitura / Escrita)`;
+                    }
+                });
+
+                $("registerForm").addEventListener("submit", async (e) => {
+                    e.preventDefault();
+                    if (capturedShots.length === 0) {
+                        showRegFeedback("warning", `<i class="fa-solid fa-camera mr-1"></i> Capture ou faça upload de pelo menos 1 foto com rosto.`);
+                        return;
+                    }
+                    const name = ($("regName").value || "").trim();
+                    const matricula = ($("regMatricula").value || "").trim();
+                    const department = ($("regDepartment").value || "").trim();
+                    const role = ($("regRole").value || "").trim();
+
+                    if (!name || !matricula || !department) {
+                        showRegFeedback("warning", `<i class="fa-solid fa-circle-info mr-1"></i> Preencha Nome, Matrícula e Setor.`);
+                        return;
+                    }
+
+                    const btn = $("btnSavePerson");
+                    btn.disabled = true;
+                    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Salvando...`;
+
+                    const newPerson = {
+                        name,
+                        matricula,
+                        department,
+                        role,
+                        photo: capturedShots[0].photo || "",
+                        descriptors: capturedShots.map(s => sanitizeDescriptor(s.descriptor)),
+                        createdAt: Date.now()
+                    };
+
+                    try {
+                        let savedId = generateId();
+                        if (db) {
+                            const ref = db.ref("people").push();
+                            savedId = ref.key || savedId;
+                            await ref.set(newPerson);
+                        }
+                        if (!peopleList.some(p => p.id === savedId)) {
+                            peopleList.push(Object.assign({ id: savedId }, newPerson));
+                            peopleList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+                            rebuildFaceMatcher();
+                            renderPeopleTable();
+                            renderAttendanceTable();
+                            updateCounters();
+                        }
+                        showRegFeedback("success", `<i class="fa-solid fa-circle-check mr-1"></i> <strong>${escapeHtml(name)}</strong> cadastrado com sucesso!`);
+                        showToast(`${name} cadastrado com sucesso!`, "success");
+                        $("registerForm").reset();
+                        capturedShots = [];
+                        renderCapturedShots();
+                    } catch (err) {
+                        const msg = err && err.message ? err.message : String(err);
+                        if (msg.includes("PERMISSION_DENIED")) {
+                            showRegFeedback("error", `<i class="fa-solid fa-lock mr-1"></i> <strong>PERMISSION_DENIED:</strong> Libere as regras no Console Firebase → Realtime Database → Regras (<code>".read": true, ".write": true</code>).`);
+                        } else {
+                            showRegFeedback("error", `<i class="fa-solid fa-circle-xmark mr-1"></i> Erro ao salvar: ${escapeHtml(msg)}`);
+                        }
+                        handleDatabaseError("salvar cadastro", err);
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i> Salvar Cadastro no Firebase`;
+                    }
+                });
+
+                $("searchPeople").addEventListener("input", renderPeopleTable);
+
+                $("btnCancelConfirm").addEventListener("click", () => {
+                    pendingDeleteId = null;
+                    $("confirmModal").classList.add("hidden");
+                });
+
+                $("btnAcceptConfirm").addEventListener("click", async () => {
+                    if (!pendingDeleteId) return;
+                    try {
+                        if (db) {
+                            await db.ref(`people/${pendingDeleteId}`).remove();
+                        } else {
+                            peopleList = peopleList.filter(p => p.id !== pendingDeleteId);
+                            rebuildFaceMatcher();
+                            renderPeopleTable();
+                            renderAttendanceTable();
+                            updateCounters();
+                        }
+                        showToast("Cadastro removido com sucesso.", "success");
+                    } catch (err) {
+                        handleDatabaseError("remover cadastro", err);
+                    } finally {
+                        pendingDeleteId = null;
+                        $("confirmModal").classList.add("hidden");
+                    }
+                });
+
+                // Filtros da Chamada Diária
+                ["attDate", "attSearch", "attDept", "attStatusFilter"].forEach(id => {
+                    $(id).addEventListener("input", renderAttendanceTable);
+                    $(id).addEventListener("change", renderAttendanceTable);
+                });
+
+                $("btnExportAttExcel").addEventListener("click", () => {
+                    if (typeof XLSX === "undefined") {
+                        showToast("Biblioteca XLSX não carregada.", "error");
+                        return;
+                    }
+                    const { filtered, selectedIso } = getDailyAttendanceRows();
+                    if (filtered.length === 0) {
+                        showToast("Não há dados de chamada para exportar.", "warning");
+                        return;
+                    }
+                    const data = filtered.map(r => ({
+                        Data: r.dateBr,
+                        Nome: r.name,
+                        "Matrícula": r.matricula,
+                        Setor: r.department,
+                        Cargo: r.role,
+                        Status: r.statusLabel,
+                        Origem: r.sourceLabel,
+                        "1ª Entrada": r.firstTime,
+                        "Registros no Dia": r.count
+                    }));
+                    const ws = XLSX.utils.json_to_sheet(data);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Chamada Diária");
+                    XLSX.writeFile(wb, `chamada_diaria_${selectedIso}.xlsx`);
+                    showToast("Chamada Diária exportada em Excel!", "success");
+                });
+
+                $("btnExportAttCSV").addEventListener("click", () => {
+                    const { filtered, selectedIso } = getDailyAttendanceRows();
+                    if (filtered.length === 0) {
+                        showToast("Não há dados de chamada para exportar.", "warning");
+                        return;
+                    }
+                    const csvLines = ["Data;Nome;Matrícula;Setor;Cargo;Status;Origem;1ª Entrada;Registros no Dia"];
+                    filtered.forEach(r => {
+                        csvLines.push([
+                            r.dateBr,
+                            `"${String(r.name).replace(/"/g, '""')}"`,
+                            r.matricula,
+                            `"${String(r.department).replace(/"/g, '""')}"`,
+                            `"${String(r.role).replace(/"/g, '""')}"`,
+                            r.statusLabel,
+                            r.sourceLabel,
+                            r.firstTime,
+                            r.count
+                        ].join(";"));
+                    });
+                    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `chamada_diaria_${selectedIso}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    showToast("Chamada Diária exportada em CSV!", "success");
+                });
+
+                ["filterDate", "filterLogSearch", "filterDept"].forEach(id => {
+                    $(id).addEventListener("input", renderLogsTable);
+                });
+
+                $("btnExportExcel").addEventListener("click", () => {
+                    if (typeof XLSX === "undefined") {
+                        showToast("Biblioteca XLSX não carregada.", "error");
+                        return;
+                    }
+                    const data = getFilteredLogs().map(l => ({
+                        Data: l.dateStr,
+                        Hora: l.timeStr,
+                        Nome: l.name,
+                        "Matrícula": l.matricula,
+                        Setor: l.department,
+                        "Precisão (%)": l.confidence
+                    }));
+                    if (data.length === 0) {
+                        showToast("Não há registros para exportar.", "warning");
+                        return;
+                    }
+                    const ws = XLSX.utils.json_to_sheet(data);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Registros");
+                    XLSX.writeFile(wb, `registros_faciais_${new Date().toISOString().slice(0, 10)}.xlsx`);
+                    showToast("Arquivo Excel (.xlsx) exportado!", "success");
+                });
+
+                $("btnExportCSV").addEventListener("click", () => {
+                    const rows = getFilteredLogs();
+                    if (rows.length === 0) {
+                        showToast("Não há registros para exportar.", "warning");
+                        return;
+                    }
+                    const csvLines = ["Data;Hora;Nome;Matrícula;Setor;Precisão (%)"];
+                    rows.forEach(l => {
+                        csvLines.push([
+                            l.dateStr,
+                            l.timeStr,
+                            `"${String(l.name || "").replace(/"/g, '""')}"`,
+                            l.matricula,
+                            `"${String(l.department || "").replace(/"/g, '""')}"`,
+                            l.confidence
+                        ].join(";"));
+                    });
+                    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `registros_faciais_${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    showToast("Arquivo CSV (.csv) exportado!", "success");
+                });
+            }
+
+            // Renderização instantânea ao carregar o DOM (nunca bloqueia a UI)
+            document.addEventListener("DOMContentLoaded", () => {
+                try {
+                    startClock();
+                    bindEvents();
+                    initFirebase();
+                    startKioskCamera();
+                    loadFaceModels();
+                } catch (err) {
+                    showGlobalError(`Erro na inicialização: ${err.message || err}`);
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
