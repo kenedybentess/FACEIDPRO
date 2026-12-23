@@ -210,7 +210,7 @@
                         <i class="fa-solid fa-circle-info text-sky-400"></i> Como funciona
                     </h3>
                     <p class="text-xs text-slate-400 leading-relaxed">
-                        A interface abre instantaneamente enquanto os modelos de IA carregam em segundo plano. Posicione o rosto em frente à câmera em um local iluminado para registrar presença automaticamente somente com precisão igual ou superior a <strong class="text-emerald-400">85%</strong> (cooldown de 12s por pessoa).
+                        A interface abre instantaneamente enquanto os modelos de IA carregam em segundo plano. Posicione o rosto em frente à câmera em um local iluminado para registrar presença automaticamente somente com precisão igual ou superior a <strong class="text-emerald-400">75%</strong> (cooldown de 12s por pessoa).
                     </p>
                 </div>
 
@@ -323,6 +323,9 @@
                                 <i class="fa-solid fa-floppy-disk"></i> Salvar Cadastro no Firebase
                             </button>
 
+                            <button id="btnCancelEditPerson" type="button" class="hidden w-full py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-sm font-semibold transition">
+                                <i class="fa-solid fa-xmark mr-1"></i> Cancelar Edição
+                            </button>
                             <button id="btnTestRtdb" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold transition flex items-center justify-center gap-2">
                                 <i class="fa-solid fa-plug-circle-check text-sky-400"></i> Testar RTDB (Leitura / Escrita)
                             </button>
@@ -473,6 +476,7 @@
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                                <th class="py-3 px-3">Foto</th>
                                 <th class="py-3 px-3">Data</th>
                                 <th class="py-3 px-3">Hora</th>
                                 <th class="py-3 px-3">Nome</th>
@@ -515,6 +519,9 @@
                         <button id="btnSaveAdminUser" type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm transition flex items-center justify-center gap-2">
                             <i class="fa-solid fa-plus"></i> Criar Usuário Admin
                         </button>
+                        <button id="btnCancelEditAdmin" type="button" class="hidden w-full py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-sm font-semibold transition">
+                            <i class="fa-solid fa-xmark mr-1"></i> Cancelar Edição
+                        </button>
                     </form>
                 </div>
 
@@ -537,6 +544,20 @@
             </div>
         </section>
     </main>
+
+    <!-- MODAL: FOTO DO REGISTRO -->
+    <div id="snapshotModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-lg w-full p-4 animate-pop border border-slate-700">
+            <div class="flex items-center justify-between mb-3">
+                <h3 id="snapshotTitle" class="text-sm font-bold text-white">Foto do registro</h3>
+                <button id="btnCloseSnapshot" type="button" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <img id="snapshotImg" src="" alt="Captura no momento do registro" class="w-full rounded-xl border border-slate-700">
+            <a id="snapshotDownload" href="#" download="registro-facial.jpg" class="mt-3 w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold flex items-center justify-center gap-2">
+                <i class="fa-solid fa-download"></i> Baixar foto
+            </a>
+        </div>
+    </div>
 
     <!-- ==================== MODAL: LOGIN ADMINISTRATIVO ==================== -->
     <div id="loginModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -593,16 +614,16 @@
             // ============================================================
             const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
             const COOLDOWN_MS = 12000;
-            const MIN_CONFIDENCE_PERCENT = 85;
+            const MIN_CONFIDENCE_PERCENT = 75;
             // face-api: distancia euclidiana, MENOR = mais parecido.
             // Mesma pessoa normalmente: 0,30 a 0,45 | pessoa diferente: > 0,50
             // NAO usar 1 - 0,85 = 0,15 (ninguem atinge, por isso parou de ler).
-            // Calibracao: 0,42 = 85% (limite) | 0,35 ~= 90% | 0,30 ~= 94%
-            const MAX_FACE_DISTANCE = 0.42;
+            // Calibracao: 0,48 = 75% (limite) | 0,42 ~= 81% | 0,35 ~= 89% | 0,30 ~= 94%
+            const MAX_FACE_DISTANCE = 0.48;
             const MIN_MARGIN_SECOND = 0.05; // diferenca minima p/ 2a pessoa mais parecida
             const CONFIRM_FRAMES = 3;       // leituras seguidas da mesma pessoa p/ registrar
             const confirmMap = new Map();
-            function distanceToConfidence(d){ return Math.max(0, Math.min(99, Math.round(115 - d * 71.4))); }
+            function distanceToConfidence(d){ return Math.max(0, Math.min(99, Math.round(125 - d * 104.17))); }
             const DEFAULT_ADMIN_LOGIN = "kenedy.santos@elgin.com.br";
             const DEFAULT_ADMIN_PASS = "22102009";
             const DEFAULT_ADMIN_ID = "default_kenedy";
@@ -636,6 +657,8 @@
             let bannerTimeout = null;
             let capturedShots = [];
             let pendingDelete = null;
+            let editingPersonId = null;
+            let editingAdminId = null;
             let defaultAdminSeeded = false;
 
             const $ = (id) => document.getElementById(id);
@@ -1050,6 +1073,25 @@
                 }, 480);
             }
 
+            function captureSnapshot(person, confidence, dateObj) {
+                try {
+                    const video = $("kioskVideo");
+                    if (!video || !video.videoWidth) return "";
+                    const w = 480, h = Math.round(w * video.videoHeight / video.videoWidth);
+                    const c = document.createElement("canvas"); c.width = w; c.height = h;
+                    const ctx = c.getContext("2d");
+                    ctx.translate(w, 0); ctx.scale(-1, 1); // igual ao espelho da tela
+                    ctx.drawImage(video, 0, 0, w, h);
+                    ctx.setTransform(1,0,0,1,0,0);
+                    ctx.fillStyle = "rgba(2,6,23,0.82)"; ctx.fillRect(0, h-44, w, 44);
+                    ctx.fillStyle = "#fff"; ctx.font = "bold 15px Inter, sans-serif";
+                    ctx.fillText(`${person.name}  •  ${confidence}%`, 10, h-24);
+                    ctx.fillStyle = "#7dd3fc"; ctx.font = "12px Inter, sans-serif";
+                    ctx.fillText(`${dateObj.toLocaleDateString("pt-BR")} ${dateObj.toLocaleTimeString("pt-BR")}  •  Mat: ${person.matricula||"-"}  •  ${person.department||"-"}`, 10, h-7);
+                    return c.toDataURL("image/jpeg", 0.65);
+                } catch(e) { console.warn("snapshot", e); return ""; }
+            }
+
             async function handlePersonRecognized(person, confidence) {
                 if (confidence < MIN_CONFIDENCE_PERCENT) return;
                 const now = Date.now();
@@ -1064,6 +1106,7 @@
                     matricula: person.matricula || "-",
                     department: person.department || "-",
                     confidence,
+                    snapshot: captureSnapshot(person, confidence, dateObj),
                     timestamp: now,
                     dateStr: dateObj.toLocaleDateString("pt-BR"),
                     timeStr: dateObj.toLocaleTimeString("pt-BR")
@@ -1087,7 +1130,7 @@
             }
 
             function showWelcomeBanner(person, logEntry) {
-                $("wbAvatar").src = person.photo || "https://placehold.co/96x96/0f172a/38bdf8?text=OK";
+                $("wbAvatar").src = logEntry.snapshot || person.photo || "https://placehold.co/96x96/0f172a/38bdf8?text=OK";
                 $("wbName").textContent = person.name;
                 $("wbMeta").textContent = `Matrícula: ${person.matricula || "-"} • ${person.department || "-"}`;
                 $("wbConfidence").textContent = `${logEntry.confidence}% precisão`;
@@ -1109,7 +1152,8 @@
                 }
                 container.innerHTML = recent.map(log => `
                     <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900/80 border border-slate-800/80">
-                        <div class="min-w-0 pr-2">
+                        ${log.snapshot ? `<img src="${log.snapshot}" class="w-14 h-10 rounded-lg object-cover border border-slate-700 mr-2.5 flex-shrink-0">` : ""}
+                        <div class="min-w-0 pr-2 flex-1">
                             <p class="text-xs font-bold text-white truncate">${escapeHtml(log.name)}</p>
                             <p class="text-[11px] text-slate-400 truncate">${escapeHtml(log.department || "-")} • Mat: ${escapeHtml(log.matricula || "-")}</p>
                         </div>
@@ -1273,7 +1317,10 @@
                         <td class="py-2.5 px-3 text-xs font-mono text-slate-300">${escapeHtml(p.matricula || "-")}</td>
                         <td class="py-2.5 px-3 text-xs text-slate-300">${escapeHtml(p.department || "-")}</td>
                         <td class="py-2.5 px-3 text-xs text-slate-400">${escapeHtml(p.role || "-")}</td>
-                        <td class="py-2.5 px-3 text-right">
+                        <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                            <button type="button" data-edit-person="${escapeHtml(p.id)}" class="btn-edit-person px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 text-xs font-semibold transition mr-1">
+                                <i class="fa-solid fa-pen mr-1"></i> Editar
+                            </button>
                             <button type="button" data-delete-type="person" data-delete-id="${escapeHtml(p.id)}" data-delete-name="${escapeHtml(p.name)}" class="btn-delete-item px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
                                 <i class="fa-solid fa-trash-can mr-1"></i> Excluir
                             </button>
@@ -1282,6 +1329,24 @@
                 `).join("");
 
                 bindDeleteButtons(tbody);
+                tbody.querySelectorAll(".btn-edit-person").forEach(b=>b.addEventListener("click",()=>startEditPerson(b.dataset.editPerson)));
+            }
+
+            function startEditPerson(id){
+                const p=peopleList.find(x=>x.id===id); if(!p) return;
+                editingPersonId=id; capturedShots=[]; renderCapturedShots();
+                $("regName").value=p.name||""; $("regMatricula").value=p.matricula||"";
+                $("regDepartment").value=p.department||""; $("regRole").value=p.role||"";
+                $("btnSavePerson").innerHTML=`<i class="fa-solid fa-floppy-disk"></i> Salvar Alterações`;
+                $("btnCancelEditPerson").classList.remove("hidden");
+                document.querySelector('[data-tab="tabRegister"]').click();
+                showRegFeedback("warning",`<i class="fa-solid fa-pen mr-1"></i> Editando <strong>${escapeHtml(p.name)}</strong>. Capture novas fotos somente se quiser trocar o rosto cadastrado; sem capturar, as fotos atuais são mantidas.`);
+                $("regName").focus();
+            }
+            function cancelEditPerson(){
+                editingPersonId=null; $("registerForm").reset(); capturedShots=[]; renderCapturedShots();
+                $("btnSavePerson").innerHTML=`<i class="fa-solid fa-floppy-disk"></i> Salvar Cadastro no Firebase`;
+                $("btnCancelEditPerson").classList.add("hidden");
             }
 
             function getEffectiveAdminUsers() {
@@ -1318,7 +1383,8 @@
                             <td class="py-2.5 px-3 text-right">
                                 ${isDefault
                                     ? `<span class="text-[11px] text-slate-500">Protegido</span>`
-                                    : `<button type="button" data-delete-type="adminUser" data-delete-id="${escapeHtml(u.id)}" data-delete-name="${escapeHtml(u.login || u.name)}" class="btn-delete-item px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
+                                    : `<button type="button" data-edit-admin="${escapeHtml(u.id)}" class="btn-edit-admin px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 border border-sky-500/30 text-xs font-semibold transition mr-1"><i class="fa-solid fa-pen mr-1"></i> Editar</button>
+                                       <button type="button" data-delete-type="adminUser" data-delete-id="${escapeHtml(u.id)}" data-delete-name="${escapeHtml(u.login || u.name)}" class="btn-delete-item px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
                                         <i class="fa-solid fa-trash-can mr-1"></i> Excluir
                                     </button>`
                                 }
@@ -1328,6 +1394,22 @@
                 }).join("");
 
                 bindDeleteButtons(tbody);
+                tbody.querySelectorAll(".btn-edit-admin").forEach(b=>b.addEventListener("click",()=>startEditAdmin(b.dataset.editAdmin)));
+            }
+            function startEditAdmin(id){
+                const u=adminUsersList.find(x=>x.id===id); if(!u) return;
+                editingAdminId=id;
+                $("adminUserName").value=u.name||""; $("adminUserLogin").value=u.login||"";
+                $("adminUserRole").value=u.role||"admin"; $("adminUserPass").value="";
+                $("adminUserPass").required=false; $("adminUserPass").placeholder="Deixe em branco para manter a senha";
+                $("btnSaveAdminUser").innerHTML=`<i class="fa-solid fa-floppy-disk"></i> Salvar Alterações`;
+                $("btnCancelEditAdmin").classList.remove("hidden"); $("adminUserName").focus();
+            }
+            function cancelEditAdmin(){
+                editingAdminId=null; $("adminUserForm").reset();
+                $("adminUserPass").required=true; $("adminUserPass").placeholder="Mínimo 4 caracteres";
+                $("btnSaveAdminUser").innerHTML=`<i class="fa-solid fa-plus"></i> Criar Usuário Admin`;
+                $("btnCancelEditAdmin").classList.add("hidden");
             }
 
             function bindDeleteButtons(container) {
@@ -1552,11 +1634,12 @@
                 const filtered = getFilteredLogs();
                 const tbody = $("logsTableBody");
                 if (filtered.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-500 text-xs">Nenhum registro encontrado para os filtros atuais.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-slate-500 text-xs">Nenhum registro encontrado para os filtros atuais.</td></tr>`;
                     return;
                 }
                 tbody.innerHTML = filtered.map(log => `
                     <tr class="hover:bg-slate-800/40 transition">
+                        <td class="py-2 px-3">${log.snapshot ? `<img src="${log.snapshot}" data-snapshot-id="${escapeHtml(log.id||"")}" class="snapshot-thumb w-14 h-10 rounded-lg object-cover border border-slate-700 cursor-pointer hover:border-sky-400" title="Ver foto do registro">` : `<span class="text-[11px] text-slate-600">sem foto</span>`}</td>
                         <td class="py-2.5 px-3 text-xs text-slate-300 font-mono">${escapeHtml(log.dateStr)}</td>
                         <td class="py-2.5 px-3 text-xs text-sky-400 font-mono font-semibold">${escapeHtml(log.timeStr)}</td>
                         <td class="py-2.5 px-3 text-xs font-semibold text-white">${escapeHtml(log.name)}</td>
@@ -1565,6 +1648,17 @@
                         <td class="py-2.5 px-3 text-xs text-right font-mono text-emerald-400">${log.confidence || 0}%</td>
                     </tr>
                 `).join("");
+                tbody.querySelectorAll(".snapshot-thumb").forEach(img=>img.addEventListener("click",()=>{
+                    const log=logsList.find(l=>String(l.id)===img.dataset.snapshotId);
+                    if(log) openSnapshot(log);
+                }));
+            }
+            function openSnapshot(log){
+                $("snapshotImg").src=log.snapshot||"";
+                $("snapshotTitle").textContent=`${log.name||""} • ${log.dateStr||""} ${log.timeStr||""} • ${log.confidence||0}%`;
+                const a=$("snapshotDownload"); a.href=log.snapshot||"#";
+                a.download=`registro_${(log.matricula||"sem-matricula")}_${(log.dateStr||"").replaceAll("/","-")}_${(log.timeStr||"").replaceAll(":","-")}.jpg`;
+                $("snapshotModal").classList.remove("hidden");
             }
 
             // ============================================================
@@ -1573,6 +1667,8 @@
             function bindEvents() {
                 $("attDate").value = getTodayInputDate();
 
+                $("btnCloseSnapshot").addEventListener("click",()=>$("snapshotModal").classList.add("hidden"));
+                $("snapshotModal").addEventListener("click",(e)=>{ if(e.target.id==="snapshotModal") $("snapshotModal").classList.add("hidden"); });
                 $("btnDismissGlobalError").addEventListener("click", () => {
                     $("globalErrorBanner").classList.add("hidden");
                 });
@@ -1687,6 +1783,8 @@
                     });
                 });
 
+                $("btnCancelEditPerson").addEventListener("click", cancelEditPerson);
+                $("btnCancelEditAdmin").addEventListener("click", cancelEditAdmin);
                 $("adminUserForm").addEventListener("submit", async (e) => {
                     e.preventDefault();
                     const name = ($("adminUserName").value || "").trim();
@@ -1694,12 +1792,12 @@
                     const pass = $("adminUserPass").value || "";
                     const role = $("adminUserRole").value || "admin";
 
-                    if (!name || !login || pass.length < 4) {
+                    if (!name || !login || (!editingAdminId && pass.length < 4) || (pass && pass.length < 4)) {
                         showToast("Preencha nome, usuário/e-mail e senha (mín. 4 caracteres).", "warning");
                         return;
                     }
 
-                    if (getEffectiveAdminUsers().some(u => String(u.login || "").toLowerCase() === login)) {
+                    if (getEffectiveAdminUsers().some(u => u.id !== editingAdminId && String(u.login || "").toLowerCase() === login)) {
                         showToast(`O usuário "${login}" já está cadastrado.`, "warning");
                         return;
                     }
@@ -1709,35 +1807,27 @@
                     btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Salvando...`;
 
                     try {
-                        const passwordHash = await hashPassword(pass);
-                        const newUser = {
-                            name,
-                            login,
-                            passwordHash,
-                            role,
-                            createdAt: Date.now()
-                        };
-
-                        let savedId = generateId();
+                        const existing = editingAdminId ? adminUsersList.find(u=>u.id===editingAdminId) : null;
+                        const newUser = { name, login, role,
+                            passwordHash: pass ? await hashPassword(pass) : (existing ? existing.passwordHash : ""),
+                            createdAt: existing ? (existing.createdAt || Date.now()) : Date.now(),
+                            updatedAt: Date.now() };
+                        let savedId = editingAdminId || generateId();
                         if (db) {
-                            const ref = db.ref("adminUsers").push();
-                            savedId = ref.key || savedId;
-                            await ref.set(newUser);
+                            if (editingAdminId) await db.ref(`adminUsers/${editingAdminId}`).update(newUser);
+                            else { const ref=db.ref("adminUsers").push(); savedId=ref.key||savedId; await ref.set(newUser); }
                         }
-                        if (!adminUsersList.some(u => u.id === savedId)) {
-                            adminUsersList.push(Object.assign({ id: savedId }, newUser));
-                            adminUsersList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-                            renderAdminUsersTable();
-                            updateCounters();
-                        }
-
-                        $("adminUserForm").reset();
-                        showToast(`Usuário admin "${login}" cadastrado!`, "success");
+                        const ix=adminUsersList.findIndex(u=>u.id===savedId);
+                        if (ix>=0) adminUsersList[ix]=Object.assign({id:savedId},newUser); else adminUsersList.push(Object.assign({id:savedId},newUser));
+                        adminUsersList.sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+                        renderAdminUsersTable(); updateCounters();
+                        const wasEditing=!!editingAdminId; cancelEditAdmin();
+                        showToast(`Usuário admin "${login}" ${wasEditing?"atualizado":"cadastrado"}!`, "success");
                     } catch (err) {
                         handleDatabaseError("cadastrar usuário admin", err);
                     } finally {
                         btn.disabled = false;
-                        btn.innerHTML = `<i class="fa-solid fa-plus"></i> Criar Usuário Admin`;
+                        btn.innerHTML = editingAdminId ? `<i class="fa-solid fa-floppy-disk"></i> Salvar Alterações` : `<i class="fa-solid fa-plus"></i> Criar Usuário Admin`;
                     }
                 });
 
@@ -1837,7 +1927,7 @@
 
                 $("registerForm").addEventListener("submit", async (e) => {
                     e.preventDefault();
-                    if (capturedShots.length === 0) {
+                    if (capturedShots.length === 0 && !editingPersonId) {
                         showRegFeedback("warning", `<i class="fa-solid fa-camera mr-1"></i> Capture ou faça upload de pelo menos 1 foto com rosto.`);
                         return;
                     }
@@ -1855,36 +1945,32 @@
                     btn.disabled = true;
                     btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Salvando...`;
 
+                    if (peopleList.some(p=>p.id!==editingPersonId && String(p.matricula||"")===matricula)) {
+                        showRegFeedback("warning", `<i class="fa-solid fa-circle-info mr-1"></i> Já existe outra pessoa com a matrícula ${escapeHtml(matricula)}.`);
+                        return;
+                    }
+                    const existingPerson = editingPersonId ? peopleList.find(p=>p.id===editingPersonId) : null;
                     const newPerson = {
-                        name,
-                        matricula,
-                        department,
-                        role,
-                        photo: capturedShots[0].photo || "",
-                        descriptors: capturedShots.map(s => sanitizeDescriptor(s.descriptor)),
-                        createdAt: Date.now()
+                        name, matricula, department, role,
+                        photo: capturedShots.length ? (capturedShots[0].photo || "") : (existingPerson ? existingPerson.photo || "" : ""),
+                        descriptors: capturedShots.length ? capturedShots.map(s=>sanitizeDescriptor(s.descriptor)) : (existingPerson ? existingPerson.descriptors || [] : []),
+                        createdAt: existingPerson ? (existingPerson.createdAt || Date.now()) : Date.now(),
+                        updatedAt: Date.now()
                     };
-
                     try {
-                        let savedId = generateId();
+                        let savedId = editingPersonId || generateId();
                         if (db) {
-                            const ref = db.ref("people").push();
-                            savedId = ref.key || savedId;
-                            await ref.set(newPerson);
+                            if (editingPersonId) await db.ref(`people/${editingPersonId}`).update(newPerson);
+                            else { const ref=db.ref("people").push(); savedId=ref.key||savedId; await ref.set(newPerson); }
                         }
-                        if (!peopleList.some(p => p.id === savedId)) {
-                            peopleList.push(Object.assign({ id: savedId }, newPerson));
-                            peopleList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-                            rebuildFaceMatcher();
-                            renderPeopleTable();
-                            renderAttendanceTable();
-                            updateCounters();
-                        }
-                        showRegFeedback("success", `<i class="fa-solid fa-circle-check mr-1"></i> <strong>${escapeHtml(name)}</strong> cadastrado com sucesso!`);
-                        showToast(`${name} cadastrado com sucesso!`, "success");
-                        $("registerForm").reset();
-                        capturedShots = [];
-                        renderCapturedShots();
+                        const ix=peopleList.findIndex(p=>p.id===savedId);
+                        if (ix>=0) peopleList[ix]=Object.assign({id:savedId},newPerson); else peopleList.push(Object.assign({id:savedId},newPerson));
+                        peopleList.sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+                        rebuildFaceMatcher(); renderPeopleTable(); renderAttendanceTable(); updateCounters();
+                        const wasEditing=!!editingPersonId;
+                        showRegFeedback("success", `<i class="fa-solid fa-circle-check mr-1"></i> <strong>${escapeHtml(name)}</strong> ${wasEditing?"atualizado":"cadastrado"} com sucesso!`);
+                        showToast(`${name} ${wasEditing?"atualizado":"cadastrado"} com sucesso!`, "success");
+                        cancelEditPerson();
                     } catch (err) {
                         const msg = err && err.message ? err.message : String(err);
                         if (msg.includes("PERMISSION_DENIED")) {
@@ -1895,7 +1981,7 @@
                         handleDatabaseError("salvar cadastro", err);
                     } finally {
                         btn.disabled = false;
-                        btn.innerHTML = `<i class="fa-solid fa-floppy-disk"></i> Salvar Cadastro no Firebase`;
+                        btn.innerHTML = editingPersonId ? `<i class="fa-solid fa-floppy-disk"></i> Salvar Alterações` : `<i class="fa-solid fa-floppy-disk"></i> Salvar Cadastro no Firebase`;
                     }
                 });
 
@@ -2126,4 +2212,4 @@
         })();
     </script>
 </body>
-</html>
+</html
