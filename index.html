@@ -94,6 +94,10 @@
 
             <!-- Relógio + Ações -->
             <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+                <span id="activeAdminBadge" class="hidden px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+                    <i class="fa-solid fa-user-shield mr-1"></i> <span id="activeAdminName">Admin</span>
+                </span>
+
                 <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs font-mono text-sky-300">
                     <i class="fa-regular fa-clock"></i>
                     <span id="liveClock">--:--:--</span>
@@ -206,7 +210,7 @@
                         <i class="fa-solid fa-circle-info text-sky-400"></i> Como funciona
                     </h3>
                     <p class="text-xs text-slate-400 leading-relaxed">
-                        A interface abre instantaneamente enquanto os modelos de IA carregam em segundo plano. Posicione o rosto em frente à câmera em um local iluminado para registrar presença automaticamente (cooldown de 12s por pessoa).
+                        A interface abre instantaneamente enquanto os modelos de IA carregam em segundo plano. Posicione o rosto em frente à câmera em um local iluminado para registrar presença automaticamente somente com precisão igual ou superior a <strong class="text-emerald-400">85%</strong> (cooldown de 12s por pessoa).
                     </p>
                 </div>
 
@@ -243,6 +247,9 @@
                     </button>
                     <button data-tab="tabLogs" type="button" class="admin-tab px-4 py-2 rounded-xl text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
                         <i class="fa-solid fa-list-check mr-1.5"></i> Histórico de Acessos (<span id="adminLogsCount">0</span>)
+                    </button>
+                    <button data-tab="tabAdminUsers" type="button" class="admin-tab px-4 py-2 rounded-xl text-xs font-semibold transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        <i class="fa-solid fa-user-lock mr-1.5"></i> Usuários Admin (<span id="adminUsersCount">0</span>)
                     </button>
                 </div>
                 <button id="btnAdminLogout" type="button" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
@@ -449,12 +456,15 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <button id="btnExportExcel" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition flex items-center gap-2">
                             <i class="fa-solid fa-file-excel"></i> Exportar Excel
                         </button>
                         <button id="btnExportCSV" type="button" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition flex items-center gap-2">
                             <i class="fa-solid fa-file-csv"></i> Exportar CSV
+                        </button>
+                        <button id="btnClearHistory" type="button" class="px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 text-rose-300 border border-rose-500/40 text-xs font-semibold transition flex items-center gap-2">
+                            <i class="fa-solid fa-trash-can"></i> Excluir Histórico
                         </button>
                     </div>
                 </div>
@@ -475,6 +485,56 @@
                     </table>
                 </div>
             </div>
+
+            <!-- ABA 5: USUÁRIOS ADMINISTRATIVOS -->
+            <div id="tabAdminUsers" class="admin-tab-content hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-5 glass-panel rounded-2xl p-5">
+                    <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-user-shield text-sky-400"></i> Cadastrar Usuário Admin
+                    </h3>
+                    <form id="adminUserForm" class="space-y-4">
+                        <div>
+                            <label for="adminUserName" class="block text-xs font-semibold text-slate-300 mb-1">Nome Completo *</label>
+                            <input id="adminUserName" type="text" required placeholder="Ex: Ana Paula Souza" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="adminUserLogin" class="block text-xs font-semibold text-slate-300 mb-1">Usuário / E-mail *</label>
+                            <input id="adminUserLogin" type="text" required placeholder="Ex: ana.souza@elgin.com.br" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="adminUserPass" class="block text-xs font-semibold text-slate-300 mb-1">Senha *</label>
+                            <input id="adminUserPass" type="password" required minlength="4" placeholder="Mínimo 4 caracteres" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                        </div>
+                        <div>
+                            <label for="adminUserRole" class="block text-xs font-semibold text-slate-300 mb-1">Nível de Acesso</label>
+                            <select id="adminUserRole" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                                <option value="admin">Admin</option>
+                                <option value="super_admin">Super Admin</option>
+                            </select>
+                        </div>
+                        <button id="btnSaveAdminUser" type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-plus"></i> Criar Usuário Admin
+                        </button>
+                    </form>
+                </div>
+
+                <div class="lg:col-span-7 glass-panel rounded-2xl p-5">
+                    <h3 class="text-sm font-bold text-white mb-4">Usuários Autorizados</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                                    <th class="py-3 px-3">Nome</th>
+                                    <th class="py-3 px-3">Usuário / E-mail</th>
+                                    <th class="py-3 px-3">Nível</th>
+                                    <th class="py-3 px-3 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="adminUsersTableBody" class="divide-y divide-slate-800/60 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </section>
     </main>
 
@@ -487,12 +547,16 @@
                 </h3>
                 <button id="btnCloseLogin" type="button" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
             </div>
-            <p class="text-xs text-slate-400 mb-4">Digite a senha de administrador para gerenciar cadastros e visualizar o histórico.</p>
+            <p class="text-xs text-slate-400 mb-4">Entre com o administrador padrão ou com um usuário cadastrado.</p>
             <form id="loginForm" class="space-y-4">
                 <div>
+                    <label for="adminLoginInput" class="block text-xs font-semibold text-slate-300 mb-1">Usuário / E-mail</label>
+                    <input id="adminLoginInput" type="text" placeholder="kenedy.santos@elgin.com.br" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                </div>
+                <div>
                     <label for="adminPasswordInput" class="block text-xs font-semibold text-slate-300 mb-1">Senha do Administrador</label>
-                    <input id="adminPasswordInput" type="password" required placeholder="••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
-                    <p class="text-[11px] text-slate-500 mt-1.5">Senha padrão: <strong class="text-sky-400">admin123</strong></p>
+                    <input id="adminPasswordInput" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 focus:border-sky-500 focus:outline-none text-sm text-white">
+                    <p class="text-[11px] text-slate-500 mt-1.5">Padrão: <strong class="text-sky-400">kenedy.santos@elgin.com.br</strong></p>
                 </div>
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm transition">
                     Entrar no Painel
@@ -529,7 +593,11 @@
             // ============================================================
             const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model";
             const COOLDOWN_MS = 12000;
-            const ADMIN_PASS = "admin123";
+            const MIN_CONFIDENCE_PERCENT = 85;
+            const MAX_FACE_DISTANCE = 1 - (MIN_CONFIDENCE_PERCENT / 100);
+            const DEFAULT_ADMIN_LOGIN = "kenedy.santos@elgin.com.br";
+            const DEFAULT_ADMIN_PASS = "22102009";
+            const DEFAULT_ADMIN_ID = "default_kenedy";
             const AI_LOAD_TIMEOUT_MS = 25000;
 
             const firebaseConfig = {
@@ -545,7 +613,8 @@
             let db = null;
             let peopleList = [];
             let logsList = [];
-            let attendanceStatusMap = {}; // { [isoDate]: { [personId]: { status, updatedAt, dateBr } } }
+            let adminUsersList = [];
+            let attendanceStatusMap = {};
             let faceMatcher = null;
             const lastSeenMap = new Map();
 
@@ -554,16 +623,17 @@
             let kioskStream = null;
             let regStream = null;
             let isKioskPaused = false;
-            let isAdminLoggedIn = false;
+            let currentAdminSession = null;
             let recognitionTimer = null;
             let bannerTimeout = null;
             let capturedShots = [];
-            let pendingDeleteId = null;
+            let pendingDelete = null;
+            let defaultAdminSeeded = false;
 
             const $ = (id) => document.getElementById(id);
 
             // ============================================================
-            // 2. UTILITÁRIOS: ERRO GLOBAL, TOAST E RELÓGIO
+            // 2. UTILITÁRIOS: ERRO GLOBAL, TOAST, RELÓGIO & HASH
             // ============================================================
             function getTodayInputDate() {
                 const now = new Date();
@@ -577,6 +647,15 @@
                 if (!isoDate || !isoDate.includes("-")) return "";
                 const [y, m, d] = isoDate.split("-");
                 return `${d}/${m}/${y}`;
+            }
+
+            async function hashPassword(plain) {
+                const str = String(plain || "");
+                if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+                    const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+                    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+                }
+                return "plain:" + str;
             }
 
             function showGlobalError(msg) {
@@ -673,6 +752,7 @@
                     db.ref(".info/connected").on("value", (snap) => {
                         if (snap.val() === true) {
                             setStatusBadge("firebaseDot", "firebaseStatusText", "bg-emerald-400", "RTDB: Conectado");
+                            ensureDefaultAdminInRtdb();
                         } else {
                             setStatusBadge("firebaseDot", "firebaseStatusText", "bg-amber-400", "RTDB: Desconectado");
                         }
@@ -683,6 +763,28 @@
                     console.error("Erro Firebase RTDB:", err);
                     setStatusBadge("firebaseDot", "firebaseStatusText", "bg-rose-500", "RTDB: Erro");
                     showGlobalError(`Erro ao inicializar Firebase RTDB: ${err.message || err}`);
+                }
+            }
+
+            async function ensureDefaultAdminInRtdb() {
+                if (!db || defaultAdminSeeded) return;
+                defaultAdminSeeded = true;
+                try {
+                    const ref = db.ref(`adminUsers/${DEFAULT_ADMIN_ID}`);
+                    const snap = await ref.once("value");
+                    if (!snap.exists()) {
+                        const passwordHash = await hashPassword(DEFAULT_ADMIN_PASS);
+                        await ref.set({
+                            name: "Kenedy Santos",
+                            login: DEFAULT_ADMIN_LOGIN,
+                            passwordHash,
+                            role: "super_admin",
+                            isDefault: true,
+                            createdAt: Date.now()
+                        });
+                    }
+                } catch (err) {
+                    console.warn("Seed admin padrão ignorado:", err);
                 }
             }
 
@@ -735,6 +837,14 @@
                     attendanceStatusMap = snapshot.val() || {};
                     renderAttendanceTable();
                 }, (err) => handleDatabaseError("ler afastamentos", err));
+
+                db.ref("adminUsers").on("value", (snapshot) => {
+                    const val = snapshot.val() || {};
+                    adminUsersList = Object.entries(val).map(([id, data]) => Object.assign({ id }, data));
+                    adminUsersList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+                    renderAdminUsersTable();
+                    updateCounters();
+                }, (err) => handleDatabaseError("ler usuários admin", err));
             }
 
             function updateCounters() {
@@ -742,6 +852,10 @@
                 $("registeredCountBadge").textContent = `${count} cadastrado${count === 1 ? "" : "s"}`;
                 $("adminPeopleCount").textContent = String(count);
                 $("adminLogsCount").textContent = String(logsList.length);
+                const totalAdmins = adminUsersList.some(u => String(u.login || "").toLowerCase() === DEFAULT_ADMIN_LOGIN)
+                    ? adminUsersList.length
+                    : adminUsersList.length + 1;
+                $("adminUsersCount").textContent = String(totalAdmins);
             }
 
             // ============================================================
@@ -808,7 +922,7 @@
                         }
                     }
                 }
-                faceMatcher = labeled.length > 0 ? new faceapi.FaceMatcher(labeled, 0.55) : null;
+                faceMatcher = labeled.length > 0 ? new faceapi.FaceMatcher(labeled, MAX_FACE_DISTANCE) : null;
             }
 
             // ============================================================
@@ -882,9 +996,14 @@
                                     const person = peopleList.find(p => p.id === match.label);
                                     if (person) {
                                         const confidence = Math.max(0, Math.min(99, Math.round((1 - match.distance) * 100)));
-                                        label = `${person.name} (${confidence}%)`;
-                                        color = "#10b981";
-                                        handlePersonRecognized(person, confidence);
+                                        if (confidence >= MIN_CONFIDENCE_PERCENT && match.distance <= MAX_FACE_DISTANCE) {
+                                            label = `${person.name} (${confidence}%)`;
+                                            color = "#10b981";
+                                            handlePersonRecognized(person, confidence);
+                                        } else {
+                                            label = `${person.name} (${confidence}% < ${MIN_CONFIDENCE_PERCENT}%)`;
+                                            color = "#f59e0b";
+                                        }
                                     }
                                 }
                             }
@@ -911,6 +1030,7 @@
             }
 
             async function handlePersonRecognized(person, confidence) {
+                if (confidence < MIN_CONFIDENCE_PERCENT) return;
                 const now = Date.now();
                 const last = lastSeenMap.get(person.id) || 0;
                 if (now - last < COOLDOWN_MS) return;
@@ -983,12 +1103,24 @@
             // ============================================================
             // 6. PAINEL ADMINISTRATIVO & NAVEGAÇÃO
             // ============================================================
+            function updateAdminHeaderBadge() {
+                const badge = $("activeAdminBadge");
+                if (currentAdminSession) {
+                    $("activeAdminName").textContent = `${currentAdminSession.name} (${currentAdminSession.role === "super_admin" ? "Super Admin" : "Admin"})`;
+                    badge.classList.remove("hidden");
+                } else {
+                    badge.classList.add("hidden");
+                }
+            }
+
             function switchToAdmin() {
                 $("viewKiosk").classList.add("hidden");
                 $("viewAdmin").classList.remove("hidden");
                 $("btnToggleAdminText").textContent = "Voltar ao Kiosk";
+                updateAdminHeaderBadge();
                 startRegCamera();
                 renderAttendanceTable();
+                renderAdminUsersTable();
             }
 
             function switchToKiosk() {
@@ -1095,7 +1227,7 @@
             }
 
             // ============================================================
-            // 8. TABELAS: PESSOAS, CHAMADA DIÁRIA & AFASTAMENTOS, LOGS
+            // 8. TABELAS: PESSOAS, CHAMADA DIÁRIA, LOGS & USUÁRIOS ADMIN
             // ============================================================
             function renderPeopleTable() {
                 const search = ($("searchPeople").value || "").toLowerCase();
@@ -1121,16 +1253,69 @@
                         <td class="py-2.5 px-3 text-xs text-slate-300">${escapeHtml(p.department || "-")}</td>
                         <td class="py-2.5 px-3 text-xs text-slate-400">${escapeHtml(p.role || "-")}</td>
                         <td class="py-2.5 px-3 text-right">
-                            <button type="button" data-delete-id="${escapeHtml(p.id)}" data-delete-name="${escapeHtml(p.name)}" class="btn-delete-person px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
+                            <button type="button" data-delete-type="person" data-delete-id="${escapeHtml(p.id)}" data-delete-name="${escapeHtml(p.name)}" class="btn-delete-item px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
                                 <i class="fa-solid fa-trash-can mr-1"></i> Excluir
                             </button>
                         </td>
                     </tr>
                 `).join("");
 
-                tbody.querySelectorAll(".btn-delete-person").forEach(btn => {
+                bindDeleteButtons(tbody);
+            }
+
+            function getEffectiveAdminUsers() {
+                const hasDefault = adminUsersList.some(u => String(u.login || "").toLowerCase() === DEFAULT_ADMIN_LOGIN);
+                if (hasDefault) return adminUsersList;
+                return [
+                    {
+                        id: DEFAULT_ADMIN_ID,
+                        name: "Kenedy Santos",
+                        login: DEFAULT_ADMIN_LOGIN,
+                        role: "super_admin",
+                        isDefault: true
+                    },
+                    ...adminUsersList
+                ];
+            }
+
+            function renderAdminUsersTable() {
+                const tbody = $("adminUsersTableBody");
+                if (!tbody) return;
+                const list = getEffectiveAdminUsers();
+                tbody.innerHTML = list.map(u => {
+                    const isDefault = u.isDefault || String(u.login || "").toLowerCase() === DEFAULT_ADMIN_LOGIN;
+                    return `
+                        <tr class="hover:bg-slate-800/40 transition">
+                            <td class="py-2.5 px-3 text-xs font-semibold text-white">${escapeHtml(u.name || "-")}</td>
+                            <td class="py-2.5 px-3 text-xs font-mono text-sky-300">${escapeHtml(u.login || "-")}</td>
+                            <td class="py-2.5 px-3">
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${u.role === "super_admin" ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40" : "bg-slate-800 text-slate-300 border border-slate-700"}">
+                                    ${u.role === "super_admin" ? "Super Admin" : "Admin"}
+                                </span>
+                                ${isDefault ? `<span class="ml-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">Padrão</span>` : ""}
+                            </td>
+                            <td class="py-2.5 px-3 text-right">
+                                ${isDefault
+                                    ? `<span class="text-[11px] text-slate-500">Protegido</span>`
+                                    : `<button type="button" data-delete-type="adminUser" data-delete-id="${escapeHtml(u.id)}" data-delete-name="${escapeHtml(u.login || u.name)}" class="btn-delete-item px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold transition">
+                                        <i class="fa-solid fa-trash-can mr-1"></i> Excluir
+                                    </button>`
+                                }
+                            </td>
+                        </tr>
+                    `;
+                }).join("");
+
+                bindDeleteButtons(tbody);
+            }
+
+            function bindDeleteButtons(container) {
+                container.querySelectorAll(".btn-delete-item").forEach(btn => {
                     btn.addEventListener("click", () => {
-                        pendingDeleteId = btn.dataset.deleteId;
+                        pendingDelete = {
+                            type: btn.dataset.deleteType,
+                            id: btn.dataset.deleteId
+                        };
                         $("confirmModalText").textContent = `Tem certeza que deseja excluir "${btn.dataset.deleteName}"?`;
                         $("confirmModal").classList.remove("hidden");
                     });
@@ -1314,6 +1499,14 @@
                 });
             }
 
+            function hasActiveLogFilters() {
+                return Boolean(
+                    ($("filterDate").value || "").trim() ||
+                    ($("filterLogSearch").value || "").trim() ||
+                    ($("filterDept").value || "").trim()
+                );
+            }
+
             function getFilteredLogs() {
                 const filterDate = $("filterDate").value;
                 const search = ($("filterLogSearch").value || "").toLowerCase();
@@ -1395,9 +1588,10 @@
                 $("btnToggleAdmin").addEventListener("click", () => {
                     if (!$("viewAdmin").classList.contains("hidden")) {
                         switchToKiosk();
-                    } else if (isAdminLoggedIn) {
+                    } else if (currentAdminSession) {
                         switchToAdmin();
                     } else {
+                        $("adminLoginInput").value = DEFAULT_ADMIN_LOGIN;
                         $("adminPasswordInput").value = "";
                         $("loginModal").classList.remove("hidden");
                         setTimeout(() => $("adminPasswordInput").focus(), 100);
@@ -1406,20 +1600,51 @@
 
                 $("btnCloseLogin").addEventListener("click", () => $("loginModal").classList.add("hidden"));
 
-                $("loginForm").addEventListener("submit", (e) => {
+                $("loginForm").addEventListener("submit", async (e) => {
                     e.preventDefault();
-                    if ($("adminPasswordInput").value === ADMIN_PASS) {
-                        isAdminLoggedIn = true;
+                    const loginInput = ($("adminLoginInput").value || "").trim().toLowerCase();
+                    const passInput = $("adminPasswordInput").value || "";
+                    const passHash = await hashPassword(passInput);
+
+                    const matchedUser = adminUsersList.find(u => {
+                        const uLogin = String(u.login || "").trim().toLowerCase();
+                        const loginMatches = !loginInput || uLogin === loginInput;
+                        const passMatches = (u.passwordHash && u.passwordHash === passHash) || (u.passwordPlain && u.passwordPlain === passInput);
+                        return loginMatches && passMatches;
+                    });
+
+                    if (matchedUser) {
+                        currentAdminSession = {
+                            id: matchedUser.id,
+                            name: matchedUser.name || matchedUser.login,
+                            login: matchedUser.login,
+                            role: matchedUser.role || "admin"
+                        };
                         $("loginModal").classList.add("hidden");
-                        showToast("Acesso administrativo liberado.", "success");
+                        showToast(`Bem-vindo, ${currentAdminSession.name}.`, "success");
                         switchToAdmin();
-                    } else {
-                        showToast("Senha incorreta!", "error");
+                        return;
                     }
+
+                    if (passInput === DEFAULT_ADMIN_PASS && (!loginInput || loginInput === DEFAULT_ADMIN_LOGIN)) {
+                        currentAdminSession = {
+                            id: DEFAULT_ADMIN_ID,
+                            name: "Kenedy Santos",
+                            login: DEFAULT_ADMIN_LOGIN,
+                            role: "super_admin"
+                        };
+                        $("loginModal").classList.add("hidden");
+                        showToast("Acesso administrativo liberado (administrador padrão).", "success");
+                        switchToAdmin();
+                        return;
+                    }
+
+                    showToast("Usuário ou senha incorretos!", "error");
                 });
 
                 $("btnAdminLogout").addEventListener("click", () => {
-                    isAdminLoggedIn = false;
+                    currentAdminSession = null;
+                    updateAdminHeaderBadge();
                     switchToKiosk();
                     showToast("Sessão administrativa encerrada.", "info");
                 });
@@ -1436,10 +1661,63 @@
                         document.querySelectorAll(".admin-tab-content").forEach(c => c.classList.add("hidden"));
                         $(btn.dataset.tab).classList.remove("hidden");
 
-                        if (btn.dataset.tab === "tabAttendance") {
-                            renderAttendanceTable();
-                        }
+                        if (btn.dataset.tab === "tabAttendance") renderAttendanceTable();
+                        if (btn.dataset.tab === "tabAdminUsers") renderAdminUsersTable();
                     });
+                });
+
+                $("adminUserForm").addEventListener("submit", async (e) => {
+                    e.preventDefault();
+                    const name = ($("adminUserName").value || "").trim();
+                    const login = ($("adminUserLogin").value || "").trim().toLowerCase();
+                    const pass = $("adminUserPass").value || "";
+                    const role = $("adminUserRole").value || "admin";
+
+                    if (!name || !login || pass.length < 4) {
+                        showToast("Preencha nome, usuário/e-mail e senha (mín. 4 caracteres).", "warning");
+                        return;
+                    }
+
+                    if (getEffectiveAdminUsers().some(u => String(u.login || "").toLowerCase() === login)) {
+                        showToast(`O usuário "${login}" já está cadastrado.`, "warning");
+                        return;
+                    }
+
+                    const btn = $("btnSaveAdminUser");
+                    btn.disabled = true;
+                    btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Salvando...`;
+
+                    try {
+                        const passwordHash = await hashPassword(pass);
+                        const newUser = {
+                            name,
+                            login,
+                            passwordHash,
+                            role,
+                            createdAt: Date.now()
+                        };
+
+                        let savedId = generateId();
+                        if (db) {
+                            const ref = db.ref("adminUsers").push();
+                            savedId = ref.key || savedId;
+                            await ref.set(newUser);
+                        }
+                        if (!adminUsersList.some(u => u.id === savedId)) {
+                            adminUsersList.push(Object.assign({ id: savedId }, newUser));
+                            adminUsersList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+                            renderAdminUsersTable();
+                            updateCounters();
+                        }
+
+                        $("adminUserForm").reset();
+                        showToast(`Usuário admin "${login}" cadastrado!`, "success");
+                    } catch (err) {
+                        handleDatabaseError("cadastrar usuário admin", err);
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = `<i class="fa-solid fa-plus"></i> Criar Usuário Admin`;
+                    }
                 });
 
                 $("btnCaptureShot").addEventListener("click", async () => {
@@ -1602,28 +1880,92 @@
 
                 $("searchPeople").addEventListener("input", renderPeopleTable);
 
+                $("btnClearHistory").addEventListener("click", () => {
+                    if (logsList.length === 0) {
+                        showToast("Não há histórico de acessos para excluir.", "warning");
+                        return;
+                    }
+                    const filtered = getFilteredLogs();
+                    const filteredMode = hasActiveLogFilters();
+                    if (filteredMode && filtered.length === 0) {
+                        showToast("Nenhum registro corresponde aos filtros atuais para excluir.", "warning");
+                        return;
+                    }
+                    pendingDelete = filteredMode
+                        ? { type: "logsFiltered", ids: filtered.map(l => l.id).filter(Boolean) }
+                        : { type: "logsAll" };
+
+                    $("confirmModalText").textContent = filteredMode
+                        ? `Tem certeza que deseja excluir ${filtered.length} registro(s) filtrado(s) do histórico?`
+                        : `Tem certeza que deseja excluir TODO o histórico (${logsList.length} registro(s))?`;
+                    $("confirmModal").classList.remove("hidden");
+                });
+
                 $("btnCancelConfirm").addEventListener("click", () => {
-                    pendingDeleteId = null;
+                    pendingDelete = null;
                     $("confirmModal").classList.add("hidden");
                 });
 
                 $("btnAcceptConfirm").addEventListener("click", async () => {
-                    if (!pendingDeleteId) return;
+                    if (!pendingDelete) return;
+                    const action = pendingDelete;
                     try {
-                        if (db) {
-                            await db.ref(`people/${pendingDeleteId}`).remove();
+                        if (action.type === "logsAll") {
+                            if (db) {
+                                await db.ref("logs").remove();
+                            } else {
+                                logsList = [];
+                                renderRecentKioskLogs();
+                                renderAttendanceTable();
+                                renderLogsTable();
+                                updateCounters();
+                            }
+                            showToast("Todo o histórico de acessos foi excluído.", "success");
+                        } else if (action.type === "logsFiltered") {
+                            const idSet = new Set(action.ids || []);
+                            if (db) {
+                                const updates = {};
+                                for (const id of idSet) updates[`logs/${id}`] = null;
+                                if (Object.keys(updates).length > 0) {
+                                    await db.ref().update(updates);
+                                }
+                            } else {
+                                logsList = logsList.filter(l => !idSet.has(l.id));
+                                renderRecentKioskLogs();
+                                renderAttendanceTable();
+                                renderLogsTable();
+                                updateCounters();
+                            }
+                            showToast(`${idSet.size} registro(s) do histórico excluído(s).`, "success");
+                        } else if (action.type === "adminUser") {
+                            if (action.id === DEFAULT_ADMIN_ID) {
+                                showToast("O administrador padrão não pode ser removido.", "warning");
+                                return;
+                            }
+                            if (db) {
+                                await db.ref(`adminUsers/${action.id}`).remove();
+                            } else {
+                                adminUsersList = adminUsersList.filter(u => u.id !== action.id);
+                                renderAdminUsersTable();
+                                updateCounters();
+                            }
+                            showToast("Usuário admin removido.", "success");
                         } else {
-                            peopleList = peopleList.filter(p => p.id !== pendingDeleteId);
-                            rebuildFaceMatcher();
-                            renderPeopleTable();
-                            renderAttendanceTable();
-                            updateCounters();
+                            if (db) {
+                                await db.ref(`people/${action.id}`).remove();
+                            } else {
+                                peopleList = peopleList.filter(p => p.id !== action.id);
+                                rebuildFaceMatcher();
+                                renderPeopleTable();
+                                renderAttendanceTable();
+                                updateCounters();
+                            }
+                            showToast("Cadastro removido com sucesso.", "success");
                         }
-                        showToast("Cadastro removido com sucesso.", "success");
                     } catch (err) {
-                        handleDatabaseError("remover cadastro", err);
+                        handleDatabaseError("remover registro", err);
                     } finally {
-                        pendingDeleteId = null;
+                        pendingDelete = null;
                         $("confirmModal").classList.add("hidden");
                     }
                 });
